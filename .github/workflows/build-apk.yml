@@ -1,0 +1,84 @@
+name: Build OneVPN Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Bootstrap Android Gradle wrapper if missing
+        run: |
+          if [ ! -f "android/gradlew" ]; then
+            echo "Generating fresh Flutter Android Gradle scaffolding..."
+            mkdir -p /tmp/onevpn_scaffold
+            flutter create --org com.urraihanx --project-name onevpn --platforms=android /tmp/onevpn_scaffold
+            cp -rn /tmp/onevpn_scaffold/android/* android/ || true
+            cp -f /tmp/onevpn_scaffold/android/gradlew android/gradlew
+            cp -f /tmp/onevpn_scaffold/android/gradlew.bat android/gradlew.bat
+            mkdir -p android/gradle/wrapper
+            cp -rf /tmp/onevpn_scaffold/android/gradle/wrapper/* android/gradle/wrapper/
+            chmod +x android/gradlew
+          fi
+
+      - name: Ensure Android OpenVPN packaging & permissions
+        run: |
+          python3 - << 'PYEOF'
+          from pathlib import Path
+
+          # Ensure useLegacyPackaging = true in android/app/build.gradle.kts or build.gradle
+          for fname in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+              p = Path(fname)
+              if p.exists():
+                  txt = p.read_text(encoding="utf-8")
+                  if "useLegacyPackaging" not in txt:
+                      snippet = "\n    packaging {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }\n"
+                      idx = txt.find("android {")
+                      if idx != -1:
+                          insert_pos = idx + len("android {")
+                          txt = txt[:insert_pos] + snippet + txt[insert_pos:]
+                          p.write_text(txt, encoding="utf-8")
+                          print(f"Injected useLegacyPackaging into {fname}")
+          PYEOF
+
+      - name: Install Dart dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos || true
+
+      - name: Build Release APK (Universal)
+        run: flutter build apk --release
+
+      - name: Rename Release APK
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/OneVPN-release.apk
+
+      - name: Upload OneVPN APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OneVPN-APK
+          path: build/app/outputs/flutter-apk/OneVPN-release.apk
+          retention-days: 30
