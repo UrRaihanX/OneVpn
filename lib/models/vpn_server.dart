@@ -8,6 +8,7 @@ class VpnServer {
   final String protocol;
   final String rawUrl;
   final int? pingMs;
+  final String source;
 
   const VpnServer({
     required this.path,
@@ -19,6 +20,7 @@ class VpnServer {
     required this.protocol,
     required this.rawUrl,
     this.pingMs,
+    this.source = '',
   });
 
   String get id => path;
@@ -38,6 +40,7 @@ class VpnServer {
       protocol: protocol ?? this.protocol,
       rawUrl: rawUrl,
       pingMs: clearPing ? null : (pingMs ?? this.pingMs),
+      source: source,
     );
   }
 
@@ -51,6 +54,7 @@ class VpnServer {
         'protocol': protocol,
         'rawUrl': rawUrl,
         'pingMs': pingMs,
+        'source': source,
       };
 
   factory VpnServer.fromJson(Map<String, dynamic> json) => VpnServer(
@@ -63,5 +67,6 @@ class VpnServer {
         protocol: json['protocol'] as String? ?? 'AUTO',
         rawUrl: json['rawUrl'] as String? ?? '',
         pingMs: json['pingMs'] as int?,
+        source: json['source'] as String? ?? '',
       );
 }

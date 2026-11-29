@@ -15,6 +15,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _ownerCtrl = TextEditingController();
   final _repoCtrl = TextEditingController();
+  final _branchCtrl = TextEditingController();
   final _userCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _loaded = false;
@@ -31,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     _ownerCtrl.text = repo.owner;
     _repoCtrl.text = repo.repo;
+    _branchCtrl.text = repo.branch;
     _userCtrl.text = creds.username;
     _passCtrl.text = creds.password;
     setState(() => _loaded = true);
@@ -40,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _ownerCtrl.dispose();
     _repoCtrl.dispose();
+    _branchCtrl.dispose();
     _userCtrl.dispose();
     _passCtrl.dispose();
     super.dispose();
@@ -50,6 +53,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await widget.controller.serverService.saveRepoConfig(
         _ownerCtrl.text,
         _repoCtrl.text,
+        branch: _branchCtrl.text,
       );
     } on FormatException catch (e) {
       if (!mounted) return;
@@ -84,6 +88,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _InputField(controller: _ownerCtrl, label: 'GitHub Username / Owner'),
                       const SizedBox(height: 10),
                       _InputField(controller: _repoCtrl, label: 'Repository Name'),
+                      const SizedBox(height: 10),
+                      _InputField(controller: _branchCtrl, label: 'Branch (default: data)'),
                     ],
                   ),
                 ),

@@ -168,10 +168,10 @@ class _ServerListScreenState extends State<ServerListScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Upload .ovpn files to UrRaihanX/OneVpnServer and pull down to refresh.',
+                            Text(
+                              'Upload .ovpn files to ${ctrl.repoLabel} and pull down to refresh.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: OneVpnColors.textSecondary,
                                 fontSize: 13,
                               ),

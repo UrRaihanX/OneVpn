@@ -38,10 +38,13 @@ class VpnController extends ChangeNotifier {
   DateTime? _lastSyncedAt;
   String? _statusMessage;
   String? _lastError;
+  String _repoLabel =
+      '${GitHubServerService.defaultOwner}/${GitHubServerService.defaultRepo} (${GitHubServerService.defaultBranch})';
   final List<String> _logs = [];
   StreamSubscription? _logSub;
   Timer? _connectTimeoutTimer;
 
+  String get repoLabel => _repoLabel;
   VPNStage get stage => _stage;
   VpnStatus? get status => _status;
   List<VpnServer> get servers => _servers;
@@ -174,6 +177,8 @@ class VpnController extends ChangeNotifier {
 
     try {
       final result = await serverService.syncServers(force: force);
+      final cfg = await serverService.getRepoConfig();
+      _repoLabel = '${cfg.owner}/${cfg.repo} (${cfg.branch})';
       _servers = result.servers;
       _lastSyncedAt = result.syncedAt;
       _statusMessage = result.warning;
@@ -272,7 +277,9 @@ class VpnController extends ChangeNotifier {
       String password = '';
 
       if (GitHubServerService.requiresAuthUserPass(config)) {
-        final isPublicFreeServer = target.path.toLowerCase().contains('vpngate');
+        final isPublicFreeServer =
+            target.source.toLowerCase().contains('vpngate') ||
+                target.path.toLowerCase().contains('vpngate');
         if (!isPublicFreeServer &&
             (creds.username.isNotEmpty || creds.password.isNotEmpty)) {
           username = creds.username;
