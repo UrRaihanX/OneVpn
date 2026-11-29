@@ -193,8 +193,10 @@ class VpnController extends ChangeNotifier {
       },
       onVpnStatusChanged: (status) {
         _status = status;
-        _accumulateUsage(status);
-        _recordSpeed(status);
+        if (status != null) {
+          _accumulateUsage(status);
+          _recordSpeed(status);
+        }
         _safeNotify();
       },
     );
