@@ -190,20 +190,3 @@ class _IconAction extends StatelessWidget {
   ));
 }
 
-class _MetricPanel extends StatelessWidget {
-  final IconData icon; final String label; final String value;
-  const _MetricPanel({required this.icon, required this.label, required this.value});
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: OneVpnColors.canvas, borderRadius: BorderRadius.circular(15), border: Border.all(color: OneVpnColors.border)),
-    child: Row(children: [
-      Icon(icon, color: OneVpnColors.cyan, size: 17), const SizedBox(width: 9),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: OneVpnColors.textMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1)),
-        const SizedBox(height: 4),
-        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: OneVpnColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-      ])),
-    ]),
-  );
-}
