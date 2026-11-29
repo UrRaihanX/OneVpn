@@ -8,7 +8,6 @@ import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -25,10 +24,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Auto-check GitHub for added/edited/deleted .ovpn servers when app returns to foreground
-    if (state == AppLifecycleState.resumed) {
-      _controller.syncServers();
-    }
+    if (state == AppLifecycleState.resumed) _controller.syncServers();
   }
 
   @override
@@ -38,347 +34,180 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  String _formatSyncTime(DateTime? dt) {
-    if (dt == null) return 'Syncing...';
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    return 'Synced $h:$m';
-  }
+  void _openServers() => Navigator.push(context, MaterialPageRoute(
+    builder: (_) => ServerListScreen(controller: _controller),
+  ));
+
+  void _openSettings() => Navigator.push(context, MaterialPageRoute(
+    builder: (_) => SettingsScreen(controller: _controller),
+  ));
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
-        final selected = _controller.selectedServer;
-        final duration = _controller.isConnected
-            ? (_controller.status?.duration ?? '00:00:00')
-            : '00:00:00';
-
+        final c = _controller;
+        final selected = c.selectedServer;
+        final connected = c.isConnected;
+        final connecting = c.isConnecting;
+        final statusColor = connected ? OneVpnColors.emerald :
+            connecting ? OneVpnColors.amber : OneVpnColors.textSecondary;
         return Scaffold(
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment(0, -0.65),
-                radius: 1.2,
-                colors: [
-                  Color(0xFF0B1C42),
-                  OneVpnColors.bgDark,
-                ],
-              ),
-            ),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                child: Column(
-                  children: [
-                    // Top Brand Bar
-                    Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.asset(
-                            'assets/images/logo.png',
-                            width: 40,
-                            height: 40,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'OneVPN',
-                              style: TextStyle(
-                                color: OneVpnColors.textPrimary,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                            Text(
-                              'Live GitHub Auto-Sync',
-                              style: TextStyle(
-                                color: OneVpnColors.cyan,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Sync Servers',
-                          onPressed: _controller.isSyncing
-                              ? null
-                              : () => _controller.syncServers(force: true),
-                          icon: _controller.isSyncing
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: OneVpnColors.cyan,
-                                  ),
-                                )
-                              : const Icon(Icons.sync_rounded, color: OneVpnColors.textPrimary),
-                        ),
-                        IconButton(
-                          tooltip: 'Settings',
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => SettingsScreen(controller: _controller),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.tune_rounded, color: OneVpnColors.textPrimary),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Live Sync Status Pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: OneVpnColors.surface.withAlpha(220),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: OneVpnColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _controller.isConnected
-                                  ? OneVpnColors.emerald
-                                  : OneVpnColors.cyan,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${_controller.servers.length} Servers • ${_formatSyncTime(_controller.lastSyncedAt)}',
-                            style: const TextStyle(
-                              color: OneVpnColors.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const Spacer(),
-
-                    // Main Connect Orb
-                    ConnectButton(
-                      isConnected: _controller.isConnected,
-                      isConnecting: _controller.isConnecting,
-                      onTap: _controller.toggleConnection,
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Stage & Session Timer
-                    Text(
-                      _controller.stageLabel,
-                      style: TextStyle(
-                        color: _controller.isConnected
-                            ? OneVpnColors.emerald
-                            : OneVpnColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      duration,
-                      style: const TextStyle(
-                        color: OneVpnColors.textSecondary,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2,
-                      ),
-                    ),
-
-                    if (_controller.lastError != null || _controller.statusMessage != null) ...[
-                      const SizedBox(height: 10),
+          body: SafeArea(
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                  sliver: SliverList(delegate: SliverChildListDelegate([
+                    Row(children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: OneVpnColors.rose.withAlpha(28),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: OneVpnColors.rose.withAlpha(90)),
-                        ),
-                        child: Text(
-                          _controller.lastError ?? _controller.statusMessage!,
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFFCA5A5),
-                            fontSize: 12,
-                          ),
-                        ),
+                        width: 42, height: 42,
+                        decoration: BoxDecoration(color: OneVpnColors.surface, borderRadius: BorderRadius.circular(13), border: Border.all(color: OneVpnColors.border)),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset('assets/images/logo.png', fit: BoxFit.cover),
                       ),
-                    ],
-
-                    const Spacer(),
-
-                    // Traffic Stats
-                    TrafficStatsRow(
-                      status: _controller.status,
-                      isConnected: _controller.isConnected,
+                      const SizedBox(width: 11),
+                      const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('onevpn', style: TextStyle(color: OneVpnColors.textPrimary, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -0.8)),
+                        Text('PRIVATE BY DESIGN', style: TextStyle(color: OneVpnColors.textMuted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.8)),
+                      ]),
+                      const Spacer(),
+                      _IconAction(icon: c.isSyncing ? Icons.sync : Icons.sync_rounded, label: 'Sync servers', onTap: c.isSyncing ? null : () => c.syncServers(force: true)),
+                      const SizedBox(width: 8),
+                      _IconAction(icon: Icons.tune_rounded, label: 'Settings', onTap: _openSettings),
+                    ]),
+                    const SizedBox(height: 28),
+                    Row(children: [
+                      const _Eyebrow('SECURE CONNECTION'),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(color: OneVpnColors.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: OneVpnColors.border)),
+                        child: Row(children: [
+                          Container(width: 6, height: 6, decoration: BoxDecoration(color: c.isSyncing ? OneVpnColors.amber : OneVpnColors.emerald, shape: BoxShape.circle)),
+                          const SizedBox(width: 7),
+                          Text(c.isSyncing ? 'SYNCING' : '${c.servers.length} LOCATIONS', style: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                        ]),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(connected ? 'You’re protected.' : connecting ? 'Building your tunnel.' : 'Your internet.\nYour business.',
+                      style: const TextStyle(color: OneVpnColors.textPrimary, fontSize: 34, height: 1.08, fontWeight: FontWeight.w800, letterSpacing: -1.4)),
+                    const SizedBox(height: 8),
+                    Text(connected ? 'Your traffic is routed through an encrypted VPN connection.' : 'A quieter, safer connection starts with one tap.',
+                      style: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 13, height: 1.5)),
+                    const SizedBox(height: 26),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                      decoration: BoxDecoration(color: OneVpnColors.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: OneVpnColors.border)),
+                      child: Column(children: [
+                        Row(children: [
+                          const _Eyebrow('TUNNEL STATUS'),
+                          const Spacer(),
+                          Text(c.stageLabel.toUpperCase(), style: TextStyle(color: statusColor, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+                        ]),
+                        const SizedBox(height: 10),
+                        ConnectButton(isConnected: connected, isConnecting: connecting, onTap: c.toggleConnection),
+                        const SizedBox(height: 8),
+                        Text(connected ? (c.status?.duration ?? '00:00:00') : connecting ? 'Establishing secure route' : 'Tap to connect',
+                          style: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.4)),
+                        if (c.lastError != null || c.statusMessage != null) ...[
+                          const SizedBox(height: 14),
+                          Container(width: double.infinity, padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(color: OneVpnColors.rose.withAlpha(18), borderRadius: BorderRadius.circular(12), border: Border.all(color: OneVpnColors.rose.withAlpha(75))),
+                            child: Text(c.lastError ?? c.statusMessage!, style: const TextStyle(color: Color(0xFFFFA3A3), fontSize: 12), textAlign: TextAlign.center)),
+                        ],
+                      ]),
                     ),
-
-                    const SizedBox(height: 14),
-
-                    // Selected Server Selector Card
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ServerListScreen(controller: _controller),
-                          ),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: OneVpnColors.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: OneVpnColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 46,
-                              height: 46,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: OneVpnColors.bgDark,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: OneVpnColors.border),
-                              ),
-                              child: Text(
-                                selected?.flag ?? '🌐',
-                                style: const TextStyle(fontSize: 24),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    selected?.country ?? 'Select VPN Server',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: OneVpnColors.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    selected != null
-                                        ? '${selected.name} • ${selected.protocol}'
-                                        : 'Tap to browse GitHub .ovpn servers',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: OneVpnColors.textSecondary,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: OneVpnColors.cyan.withAlpha(28),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Change',
-                                    style: TextStyle(
-                                      color: OneVpnColors.cyan,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  SizedBox(width: 2),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 16,
-                                    color: OneVpnColors.cyan,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                    const SizedBox(height: 18),
+                    Row(children: [
+                      Expanded(child: _MetricPanel(icon: Icons.arrow_downward_rounded, label: 'DOWNLOAD', value: connected ? (c.status?.byteIn ?? '—') : '—')),
+                      const SizedBox(width: 10),
+                      Expanded(child: _MetricPanel(icon: Icons.arrow_upward_rounded, label: 'UPLOAD', value: connected ? (c.status?.byteOut ?? '—') : '—')),
+                    ]),
+                    const SizedBox(height: 25),
+                    Row(children: [
+                      const Text('VPN LOCATION', style: TextStyle(color: OneVpnColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+                      const Spacer(),
+                      TextButton(onPressed: _openServers, child: const Text('All servers  →', style: TextStyle(color: OneVpnColors.cyan, fontSize: 12, fontWeight: FontWeight.w700))),
+                    ]),
+                    const SizedBox(height: 8),
+                    Material(
+                      color: OneVpnColors.surface, borderRadius: BorderRadius.circular(18),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18), onTap: _openServers,
+                        child: Padding(padding: const EdgeInsets.all(15), child: Row(children: [
+                          Container(width: 46, height: 46, alignment: Alignment.center, decoration: BoxDecoration(color: OneVpnColors.surfaceLight, borderRadius: BorderRadius.circular(14)), child: Text(selected?.flag ?? '🌐', style: const TextStyle(fontSize: 24))),
+                          const SizedBox(width: 12),
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(selected?.country ?? 'Choose a location', style: const TextStyle(color: OneVpnColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 3),
+                            Text(selected == null ? 'Browse available VPN endpoints' : '${selected.name}  ·  ${selected.protocol}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 11)),
+                          ])),
+                          const Icon(Icons.chevron_right_rounded, color: OneVpnColors.textMuted),
+                        ])),
                       ),
                     ),
-
-                    const SizedBox(height: 10),
-
-                    // Quick Smart Fastest Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
+                    const SizedBox(height: 12),
+                    SizedBox(width: double.infinity, height: 50,
                       child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: OneVpnColors.cyan,
-                          backgroundColor: OneVpnColors.surface.withAlpha(140),
-                          side: BorderSide(color: OneVpnColors.cyan.withAlpha(90)),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        onPressed: _controller.isPinging || _controller.servers.isEmpty
-                            ? null
-                            : _controller.connectSmartFastest,
-                        icon: _controller.isPinging
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: OneVpnColors.cyan,
-                                ),
-                              )
-                            : const Icon(Icons.bolt_rounded, size: 18),
-                        label: Text(
-                          _controller.isPinging
-                              ? 'Testing Server Latency...'
-                              : 'Smart Fastest Server',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
+                        onPressed: c.isPinging || c.servers.isEmpty ? null : c.connectSmartFastest,
+                        style: OutlinedButton.styleFrom(foregroundColor: OneVpnColors.cyan, side: const BorderSide(color: OneVpnColors.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                        icon: c.isPinging ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.bolt_rounded, size: 18),
+                        label: Text(c.isPinging ? 'TESTING SERVER LATENCY…' : 'CONNECT TO FASTEST SERVER', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.8)),
+                      )),
+                    const SizedBox(height: 22),
+                    Row(children: [
+                      const Icon(Icons.verified_user_outlined, size: 15, color: OneVpnColors.cyan),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(connected ? 'VPN tunnel active · OpenVPN' : 'OpenVPN encryption · GitHub server sync', style: const TextStyle(color: OneVpnColors.textMuted, fontSize: 10))),
+                      Text(c.lastSyncedAt == null ? 'NOT SYNCED' : 'SYNCED ${c.lastSyncedAt!.hour.toString().padLeft(2, '0')}:${c.lastSyncedAt!.minute.toString().padLeft(2, '0')}', style: const TextStyle(color: OneVpnColors.textMuted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.5)),
+                    ]),
+                  ])),
                 ),
-              ),
+              ],
             ),
           ),
         );
       },
     );
   }
+}
+
+class _Eyebrow extends StatelessWidget {
+  final String text;
+  const _Eyebrow(this.text);
+  @override
+  Widget build(BuildContext context) => Text(text, style: const TextStyle(color: OneVpnColors.textMuted, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.5));
+}
+
+class _IconAction extends StatelessWidget {
+  final IconData icon; final String label; final VoidCallback? onTap;
+  const _IconAction({required this.icon, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Tooltip(message: label, child: Material(
+    color: OneVpnColors.surface, borderRadius: BorderRadius.circular(12),
+    child: InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12),
+      child: SizedBox(width: 40, height: 40, child: Icon(icon, size: 19, color: onTap == null ? OneVpnColors.textMuted : OneVpnColors.textSecondary))),
+  ));
+}
+
+class _MetricPanel extends StatelessWidget {
+  final IconData icon; final String label; final String value;
+  const _MetricPanel({required this.icon, required this.label, required this.value});
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(color: OneVpnColors.canvas, borderRadius: BorderRadius.circular(15), border: Border.all(color: OneVpnColors.border)),
+    child: Row(children: [
+      Icon(icon, color: OneVpnColors.cyan, size: 17), const SizedBox(width: 9),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: OneVpnColors.textMuted, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1)),
+        const SizedBox(height: 4),
+        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: OneVpnColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
+      ])),
+    ]),
+  );
 }
