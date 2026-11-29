@@ -1,13 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:openvpn_flutter/openvpn_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/vpn_server.dart';
+import 'app_settings.dart';
 import 'github_server_service.dart';
+import 'ovpn_tuning.dart';
+
+/// Why the last connection attempt failed. Drives which recovery actions the
+/// UI offers.
+enum ErrorKind { none, timeout, auth, permission, noServers, other }
 
 class VpnController extends ChangeNotifier {
   static const String _kSelectedPathKey = 'onevpn_selected_server_path';
@@ -15,6 +25,7 @@ class VpnController extends ChangeNotifier {
   static const String _kPasswordKey = 'onevpn_custom_password';
   static const Duration _kConnectTimeout = Duration(seconds: 25);
   static const Duration _kAutoSyncThrottle = Duration(seconds: 30);
+  static const String _kIpEndpoint = 'https://api.ipify.org?format=json';
 
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
     aOptions: AndroidOptions(
@@ -24,6 +35,8 @@ class VpnController extends ChangeNotifier {
   );
 
   final GitHubServerService serverService = GitHubServerService();
+  final AppSettings settings = AppSettings();
+  final http.Client _ipClient = http.Client();
   late final OpenVPN _openVpn;
 
   VPNStage _stage = VPNStage.disconnected;
@@ -31,6 +44,7 @@ class VpnController extends ChangeNotifier {
   List<VpnServer> _servers = const [];
   VpnServer? _selectedServer;
   bool _initialized = false;
+  bool _initializing = false;
   bool _disposed = false;
   bool _isSyncing = false;
   bool _isPinging = false;
@@ -38,11 +52,37 @@ class VpnController extends ChangeNotifier {
   DateTime? _lastSyncedAt;
   String? _statusMessage;
   String? _lastError;
+  ErrorKind _errorKind = ErrorKind.none;
   String _repoLabel =
       '${GitHubServerService.defaultOwner}/${GitHubServerService.defaultRepo} (${GitHubServerService.defaultBranch})';
   final List<String> _logs = [];
   StreamSubscription? _logSub;
   Timer? _connectTimeoutTimer;
+  Timer? _ipTimer;
+
+  // Public IP lookup.
+  String? _publicIp;
+  bool _publicIpViaTunnel = false;
+  bool _ipLoading = false;
+  String? _ipError;
+  DateTime? _ipAt;
+
+  // Session byte baseline, used to turn the engine's per-session counters into
+  // lifetime usage deltas.
+  int _lastIn = 0;
+  int _lastOut = 0;
+  bool _usageBaselineSet = false;
+
+  // Rolling throughput samples (bytes/s) for the activity chart.
+  static const int _kHistoryLen = 60;
+  final List<int> _speedInHistory = [];
+  final List<int> _speedOutHistory = [];
+
+  // Diagnostics.
+  bool _diagRunning = false;
+  int? _diagPingMs;
+  String? _diagEndpoint;
+  DateTime? _diagAt;
 
   String get repoLabel => _repoLabel;
   VPNStage get stage => _stage;
@@ -51,14 +91,50 @@ class VpnController extends ChangeNotifier {
   VpnServer? get selectedServer => _selectedServer;
   bool get isSyncing => _isSyncing;
   bool get isPinging => _isPinging;
+  bool get isInitialized => _initialized;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   String? get statusMessage => _statusMessage;
   String? get lastError => _lastError;
+  ErrorKind get errorKind => _errorKind;
   List<String> get logs => List.unmodifiable(_logs);
+
+  String? get publicIp => _publicIp;
+  bool get publicIpViaTunnel => _publicIpViaTunnel;
+  bool get ipLoading => _ipLoading;
+  String? get ipError => _ipError;
+  DateTime? get ipCheckedAt => _ipAt;
+
+  List<int> get speedInHistory => List.unmodifiable(_speedInHistory);
+  List<int> get speedOutHistory => List.unmodifiable(_speedOutHistory);
+
+  bool get diagRunning => _diagRunning;
+  int? get diagPingMs => _diagPingMs;
+  String? get diagEndpoint => _diagEndpoint;
+  DateTime? get diagAt => _diagAt;
 
   bool get isConnected => _stage.isConnected;
   bool get isConnecting => _stage.isConnecting;
   bool get isDisconnected => _stage.isDisconnected;
+
+  bool get hasFailed =>
+      _lastError != null &&
+      !isConnected &&
+      !isConnecting &&
+      _stage != VPNStage.disconnecting &&
+      _stage != VPNStage.exiting;
+
+  List<VpnServer> get favoriteServers => _servers
+      .where((s) => settings.isFavorite(s.path))
+      .toList(growable: false);
+
+  List<VpnServer> get recentServers {
+    final out = <VpnServer>[];
+    for (final path in settings.recents) {
+      final match = _servers.where((s) => s.path == path);
+      if (match.isNotEmpty) out.add(match.first);
+    }
+    return out;
+  }
 
   void _safeNotify() {
     if (!_disposed) {
@@ -66,13 +142,30 @@ class VpnController extends ChangeNotifier {
     }
   }
 
+  void _fail(String message, [ErrorKind kind = ErrorKind.other]) {
+    _lastError = message;
+    _errorKind = kind;
+    _safeNotify();
+  }
+
+  void dismissError() {
+    _lastError = null;
+    _errorKind = ErrorKind.none;
+    _safeNotify();
+  }
+
   Future<void> init() async {
-    if (_initialized) return;
+    if (_initialized || _initializing) return;
+    _initializing = true;
+
+    await settings.load();
+    settings.addListener(_safeNotify);
 
     await _migratePlaintextCredentials();
 
     _openVpn = OpenVPN(
       onVpnStageChanged: (stage, raw) {
+        final prev = _stage;
         _stage = stage;
         if (stage.isConnected ||
             stage.isDisconnected ||
@@ -81,13 +174,27 @@ class VpnController extends ChangeNotifier {
             stage == VPNStage.denied) {
           _cancelConnectTimeout();
         }
-        if (stage == VPNStage.error || stage == VPNStage.auth_failed) {
+        if (stage == VPNStage.auth_failed) {
+          _errorKind = ErrorKind.auth;
           _fetchLastError();
+        } else if (stage == VPNStage.denied) {
+          _errorKind = ErrorKind.permission;
+          _lastError ??= 'VPN permission was declined.';
+        } else if (stage == VPNStage.error) {
+          _errorKind = ErrorKind.other;
+          _fetchLastError();
+        }
+        if (stage.isConnected && prev != VPNStage.connected) {
+          _onConnected();
+        } else if (!stage.isConnected && prev == VPNStage.connected) {
+          _onLeftConnected();
         }
         _safeNotify();
       },
       onVpnStatusChanged: (status) {
         _status = status;
+        _accumulateUsage(status);
+        _recordSpeed(status);
         _safeNotify();
       },
     );
@@ -105,6 +212,7 @@ class VpnController extends ChangeNotifier {
     );
 
     _initialized = true;
+    _initializing = false;
 
     _logSub = _openVpn.logStream.listen((entry) {
       _logs.add('[${entry.level.name.toUpperCase()}] ${entry.message}');
@@ -115,7 +223,88 @@ class VpnController extends ChangeNotifier {
     });
 
     await syncServers();
+
+    if (_stage.isDisconnected) {
+      _scheduleIpRefresh(const Duration(milliseconds: 300));
+    }
+
+    if (settings.autoConnect &&
+        settings.onboardingDone &&
+        _stage.isDisconnected &&
+        _selectedServer != null) {
+      unawaited(connect());
+    }
   }
+
+  // ---- stage hooks ---------------------------------------------------------
+
+  void _onConnected() {
+    _speedInHistory.clear();
+    _speedOutHistory.clear();
+    _lastError = null;
+    _errorKind = ErrorKind.none;
+    _usageBaselineSet = false;
+    final s = _selectedServer;
+    if (s != null) {
+      unawaited(settings.pushRecent(s.path));
+    }
+    _publicIp = null;
+    _scheduleIpRefresh(const Duration(milliseconds: 1500));
+  }
+
+  void _onLeftConnected() {
+    _usageBaselineSet = false;
+    unawaited(settings.flushUsage());
+    _publicIp = null;
+    _scheduleIpRefresh(const Duration(milliseconds: 1200));
+  }
+
+  void _scheduleIpRefresh(Duration delay) {
+    _ipTimer?.cancel();
+    if (!settings.showPublicIp) return;
+    _ipTimer = Timer(delay, () {
+      if (_disposed) return;
+      refreshPublicIp();
+    });
+  }
+
+  void _accumulateUsage(VpnStatus s) {
+    if (!_stage.isConnected) return;
+    final inB = int.tryParse(s.byteIn ?? '') ?? 0;
+    final outB = int.tryParse(s.byteOut ?? '') ?? 0;
+    if (!_usageBaselineSet) {
+      // First sample of a session: remember it, count from the next one.
+      _lastIn = inB;
+      _lastOut = outB;
+      _usageBaselineSet = true;
+      return;
+    }
+    final dIn = inB >= _lastIn ? inB - _lastIn : inB;
+    final dOut = outB >= _lastOut ? outB - _lastOut : outB;
+    _lastIn = inB;
+    _lastOut = outB;
+    settings.addUsage(dIn, dOut);
+  }
+
+  void _recordSpeed(VpnStatus s) {
+    if (!_stage.isConnected) return;
+    _speedInHistory.add(s.speedIn ?? 0);
+    _speedOutHistory.add(s.speedOut ?? 0);
+    while (_speedInHistory.length > _kHistoryLen) {
+      _speedInHistory.removeAt(0);
+    }
+    while (_speedOutHistory.length > _kHistoryLen) {
+      _speedOutHistory.removeAt(0);
+    }
+  }
+
+  void clearLogs() {
+    _logs.clear();
+    _safeNotify();
+  }
+
+  /// Call when the app goes to the background so usage is not lost.
+  Future<void> flushUsage() => settings.flushUsage();
 
   Future<void> _migratePlaintextCredentials() async {
     try {
@@ -139,7 +328,8 @@ class VpnController extends ChangeNotifier {
     _connectTimeoutTimer = Timer(_kConnectTimeout, () async {
       if (_disposed) return;
       if (isConnecting && !isConnected) {
-        _lastError = 'Connection timed out. Please try another server.';
+        _fail('Connection timed out. Please try another server.',
+            ErrorKind.timeout);
         try {
           await _openVpn.disconnect();
         } catch (_) {}
@@ -159,9 +349,16 @@ class VpnController extends ChangeNotifier {
       if (err != null && err.trim().isNotEmpty) {
         _lastError = err.trim();
         _safeNotify();
+      } else if (_lastError == null) {
+        _lastError = _stage == VPNStage.auth_failed
+            ? 'Authentication failed.'
+            : 'Connection failed.';
+        _safeNotify();
       }
     } catch (_) {}
   }
+
+  // ---- servers -------------------------------------------------------------
 
   Future<void> syncServers({bool force = false}) async {
     if (_isSyncing) return;
@@ -201,6 +398,8 @@ class VpnController extends ChangeNotifier {
         _selectedServer = _servers.first;
         await prefs.setString(_kSelectedPathKey, _selectedServer!.path);
       }
+
+      await settings.pruneTo(_servers.map((s) => s.path).toSet());
     } finally {
       _isSyncing = false;
       _safeNotify();
@@ -217,6 +416,11 @@ class VpnController extends ChangeNotifier {
       await connect();
     }
   }
+
+  Future<void> toggleFavorite(VpnServer server) =>
+      settings.toggleFavorite(server.path);
+
+  // ---- connection ----------------------------------------------------------
 
   Future<void> toggleConnection() async {
     if (isConnected || isConnecting) {
@@ -237,8 +441,8 @@ class VpnController extends ChangeNotifier {
       if (_selectedServer == null) {
         await syncServers(force: true);
         if (_selectedServer == null) {
-          _lastError = 'No .ovpn server found in GitHub repository.';
-          _safeNotify();
+          _fail('No .ovpn server found in GitHub repository.',
+              ErrorKind.noServers);
           return;
         }
       }
@@ -249,6 +453,7 @@ class VpnController extends ChangeNotifier {
       }
 
       _lastError = null;
+      _errorKind = ErrorKind.none;
       _safeNotify();
 
       // Request Android 13+ notification permission gracefully
@@ -260,9 +465,9 @@ class VpnController extends ChangeNotifier {
       } catch (_) {}
 
       final target = _selectedServer!;
-      final config = await serverService.fetchOvpnConfig(target);
+      final fetched = await serverService.fetchOvpnConfig(target);
       final detectedProto =
-          GitHubServerService.extractProtocolFromConfig(config, target.protocol);
+          GitHubServerService.extractProtocolFromConfig(fetched, target.protocol);
       if (detectedProto != target.protocol) {
         final updatedTarget = target.copyWith(protocol: detectedProto);
         _selectedServer = updatedTarget;
@@ -271,6 +476,9 @@ class VpnController extends ChangeNotifier {
             .toList();
         _safeNotify();
       }
+
+      // User-selected resolvers are appended to the profile at connect time.
+      final config = OvpnTuning.applyDns(fetched, settings.effectiveDnsServers);
 
       final creds = await getSavedCredentials();
       String username = '';
@@ -302,17 +510,14 @@ class VpnController extends ChangeNotifier {
 
       if (!started) {
         _cancelConnectTimeout();
-        _lastError = 'VPN permission was declined.';
-        _safeNotify();
+        _fail('VPN permission was declined.', ErrorKind.permission);
       }
     } on PlatformException catch (e) {
       _cancelConnectTimeout();
-      _lastError = e.message ?? e.code;
-      _safeNotify();
+      _fail(e.message ?? e.code);
     } catch (e) {
       _cancelConnectTimeout();
-      _lastError = e.toString().replaceFirst('Exception: ', '');
-      _safeNotify();
+      _fail(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       _isConnectInProgress = false;
     }
@@ -323,10 +528,21 @@ class VpnController extends ChangeNotifier {
     try {
       await _openVpn.disconnect();
     } catch (e) {
-      _lastError = e.toString();
-      _safeNotify();
+      _fail(e.toString());
     }
   }
+
+  /// Asks Android for the VPN permission up front (used by onboarding).
+  Future<bool> requestVpnPermission() async {
+    try {
+      if (!_initialized) await init();
+      return await _openVpn.requestPermissionAndroid();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ---- latency / fastest ---------------------------------------------------
 
   Future<void> pingAllServers() async {
     if (_isPinging || _servers.isEmpty) return;
@@ -363,6 +579,15 @@ class VpnController extends ChangeNotifier {
     }
   }
 
+  /// Servers matching the preferred protocol; falls back to all servers when
+  /// none match so "Fastest" never has an empty pool.
+  List<VpnServer> _fastestPool() {
+    final pref = settings.preferredProtocol;
+    if (pref == 'AUTO') return _servers;
+    final matching = _servers.where((s) => s.protocol == pref).toList();
+    return matching.isNotEmpty ? matching : _servers;
+  }
+
   Future<void> connectSmartFastest() async {
     if (_servers.isEmpty) {
       await syncServers(force: true);
@@ -370,12 +595,102 @@ class VpnController extends ChangeNotifier {
     if (_servers.isEmpty) return;
 
     await pingAllServers();
-    final reachable = _servers.where((s) => s.pingMs != null && s.pingMs! >= 0).toList()
+    final pool = _fastestPool();
+    final reachable = pool.where((s) => s.pingMs != null && s.pingMs! >= 0).toList()
       ..sort((a, b) => a.pingMs!.compareTo(b.pingMs!));
 
-    final best = reachable.isNotEmpty ? reachable.first : _servers.first;
+    final best = reachable.isNotEmpty ? reachable.first : pool.first;
     await selectServer(best);
     await connect();
+  }
+
+  // ---- public IP -----------------------------------------------------------
+
+  Future<void> refreshPublicIp({bool force = false}) async {
+    if (!force && !settings.showPublicIp) return;
+    if (_ipLoading) return;
+    _ipLoading = true;
+    _ipError = null;
+    _safeNotify();
+
+    final viaTunnel = _stage.isConnected;
+    try {
+      final res = await _ipClient
+          .get(Uri.parse(_kIpEndpoint))
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        final ip = decoded is Map ? decoded['ip'] : null;
+        if (ip is String && InternetAddress.tryParse(ip) != null) {
+          // Ignore a result that raced with a connection state change.
+          if (viaTunnel == _stage.isConnected) {
+            _publicIp = ip;
+            _publicIpViaTunnel = viaTunnel;
+            _ipAt = DateTime.now();
+          }
+        } else {
+          _ipError = 'Unexpected response';
+        }
+      } else {
+        _ipError = 'Lookup failed (HTTP ${res.statusCode})';
+      }
+    } catch (_) {
+      _ipError = 'Could not reach lookup service';
+    } finally {
+      _ipLoading = false;
+      _safeNotify();
+    }
+  }
+
+  // ---- diagnostics ---------------------------------------------------------
+
+  Future<void> runDiagnostics() async {
+    if (_diagRunning) return;
+    _diagRunning = true;
+    _safeNotify();
+    try {
+      final target = _selectedServer;
+      if (target != null) {
+        try {
+          final cfg = await serverService.fetchOvpnConfig(target);
+          final ep = GitHubServerService.extractRemoteEndpoint(cfg);
+          _diagEndpoint = ep == null ? null : '${ep.host}:${ep.port}';
+        } catch (_) {
+          _diagEndpoint = null;
+        }
+        _diagPingMs = await serverService.measureServerPing(target);
+      }
+      await refreshPublicIp(force: true);
+      _diagAt = DateTime.now();
+    } finally {
+      _diagRunning = false;
+      _safeNotify();
+    }
+  }
+
+  /// Plain-text report for support. Contains the server address and recent
+  /// engine log lines, never credentials.
+  String buildDiagnosticsReport() {
+    final b = StringBuffer();
+    final s = _selectedServer;
+    b.writeln('OneVPN diagnostics');
+    b.writeln('Time: ${DateTime.now().toIso8601String()}');
+    b.writeln('Stage: ${_stage.name}');
+    b.writeln('Server: ${s == null ? '-' : '${s.country} / ${s.name} / ${s.protocol}'}');
+    b.writeln('Endpoint: ${_diagEndpoint ?? '-'}');
+    b.writeln('Reachability: ${_diagPingMs == null ? '-' : '$_diagPingMs ms'}');
+    b.writeln('Public IP: ${_publicIp ?? '-'}${_publicIpViaTunnel ? ' (via tunnel)' : ''}');
+    final dns = settings.effectiveDnsServers;
+    b.writeln('Extra DNS: ${dns.isEmpty ? 'none' : dns.join(', ')}');
+    b.writeln('Preferred protocol: ${settings.preferredProtocol}');
+    b.writeln('Last error: ${_lastError ?? '-'}');
+    b.writeln('Repo: $_repoLabel');
+    b.writeln('--- last log lines ---');
+    final tail = _logs.length > 15 ? _logs.sublist(_logs.length - 15) : _logs;
+    for (final l in tail) {
+      b.writeln(l);
+    }
+    return b.toString();
   }
 
   Future<void> openSystemVpnSettings() async {
@@ -402,36 +717,72 @@ class VpnController extends ChangeNotifier {
     await _secureStorage.write(key: _kPasswordKey, value: password.trim());
   }
 
-  String get stageLabel {
+  // ---- presentation helpers ------------------------------------------------
+
+  /// One-word status shown under the dial.
+  String get statusWord {
     switch (_stage) {
       case VPNStage.connected:
-        return 'Protected & Connected';
-      case VPNStage.connecting:
-      case VPNStage.prepare:
-      case VPNStage.vpn_generate_config:
-      case VPNStage.resolve:
-      case VPNStage.tcp_connect:
-      case VPNStage.wait_connection:
-      case VPNStage.authenticating:
-      case VPNStage.get_config:
-      case VPNStage.assign_ip:
-      case VPNStage.add_routes:
-        return 'Establishing Secure Tunnel...';
+        return 'PROTECTED';
       case VPNStage.reconnect:
-        return 'Reconnecting...';
+        return 'RECONNECTING';
+      case VPNStage.no_network:
+        return 'NO NETWORK';
       case VPNStage.disconnecting:
       case VPNStage.exiting:
-        return 'Disconnecting...';
+        return 'DISCONNECTING';
       case VPNStage.denied:
-        return 'Permission Denied';
       case VPNStage.auth_failed:
-        return 'Authentication Failed';
-      case VPNStage.no_network:
-        return 'Waiting for Network';
       case VPNStage.error:
-        return 'Connection Failed';
+        return 'FAILED';
       default:
-        return 'Tap to Protect Your Connection';
+        if (isConnecting) return 'CONNECTING';
+        return hasFailed ? 'FAILED' : 'DISCONNECTED';
+    }
+  }
+
+  /// Sub-line shown under the status word: what the engine is doing now.
+  String get stageDetail {
+    switch (_stage) {
+      case VPNStage.connected:
+        return 'Traffic is going through the tunnel';
+      case VPNStage.prepare:
+        return 'Waiting for VPN permission';
+      case VPNStage.vpn_generate_config:
+      case VPNStage.get_config:
+        return 'Preparing profile';
+      case VPNStage.resolve:
+        return 'Resolving server address';
+      case VPNStage.tcp_connect:
+      case VPNStage.udp_connect:
+      case VPNStage.connecting:
+      case VPNStage.wait_connection:
+        return 'Opening connection to server';
+      case VPNStage.authenticating:
+      case VPNStage.authentication:
+      case VPNStage.auth_pending:
+        return 'Authenticating';
+      case VPNStage.assign_ip:
+        return 'Assigning tunnel address';
+      case VPNStage.add_routes:
+        return 'Adding routes';
+      case VPNStage.reconnect:
+        return 'Connection dropped, retrying';
+      case VPNStage.no_network:
+        return 'Waiting for a network connection';
+      case VPNStage.paused:
+        return 'Paused';
+      case VPNStage.disconnecting:
+      case VPNStage.exiting:
+        return 'Closing tunnel';
+      case VPNStage.denied:
+        return 'VPN permission denied';
+      case VPNStage.auth_failed:
+        return 'Server rejected the credentials';
+      case VPNStage.error:
+        return 'Could not establish the tunnel';
+      default:
+        return 'Your traffic is not going through a VPN';
     }
   }
 
@@ -439,11 +790,16 @@ class VpnController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelConnectTimeout();
+    _ipTimer?.cancel();
     _logSub?.cancel();
+    settings.removeListener(_safeNotify);
+    unawaited(settings.flushUsage());
+    _ipClient.close();
     if (_initialized) {
       _openVpn.dispose();
     }
     serverService.dispose();
+    settings.dispose();
     super.dispose();
   }
 }
