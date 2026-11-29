@@ -122,11 +122,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ]),
                     ),
                     const SizedBox(height: 18),
-                    Row(children: [
-                      Expanded(child: _MetricPanel(icon: Icons.arrow_downward_rounded, label: 'DOWNLOAD', value: connected ? (c.status?.byteIn ?? '—') : '—')),
-                      const SizedBox(width: 10),
-                      Expanded(child: _MetricPanel(icon: Icons.arrow_upward_rounded, label: 'UPLOAD', value: connected ? (c.status?.byteOut ?? '—') : '—')),
-                    ]),
+                    TrafficStatsRow(status: c.status, isConnected: connected),
                     const SizedBox(height: 25),
                     Row(children: [
                       const Text('VPN LOCATION', style: TextStyle(color: OneVpnColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
