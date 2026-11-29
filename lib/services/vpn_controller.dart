@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:openvpn_flutter/openvpn_flutter.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,15 @@ class VpnController extends ChangeNotifier {
   static const String _kSelectedPathKey = 'onevpn_selected_server_path';
   static const String _kUsernameKey = 'onevpn_custom_username';
   static const String _kPasswordKey = 'onevpn_custom_password';
+  static const Duration _kConnectTimeout = Duration(seconds: 25);
+  static const Duration _kAutoSyncThrottle = Duration(seconds: 30);
+
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(
+      encryptedSharedPreferences: true,
+      resetOnError: true,
+    ),
+  );
 
   final GitHubServerService serverService = GitHubServerService();
   late final OpenVPN _openVpn;
@@ -20,13 +30,17 @@ class VpnController extends ChangeNotifier {
   VpnStatus? _status;
   List<VpnServer> _servers = const [];
   VpnServer? _selectedServer;
+  bool _initialized = false;
+  bool _disposed = false;
   bool _isSyncing = false;
   bool _isPinging = false;
+  bool _isConnectInProgress = false;
   DateTime? _lastSyncedAt;
   String? _statusMessage;
   String? _lastError;
   final List<String> _logs = [];
   StreamSubscription? _logSub;
+  Timer? _connectTimeoutTimer;
 
   VPNStage get stage => _stage;
   VpnStatus? get status => _status;
@@ -43,42 +57,97 @@ class VpnController extends ChangeNotifier {
   bool get isConnecting => _stage.isConnecting;
   bool get isDisconnected => _stage.isDisconnected;
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<void> init() async {
+    if (_initialized) return;
+
+    await _migratePlaintextCredentials();
+
     _openVpn = OpenVPN(
       onVpnStageChanged: (stage, raw) {
         _stage = stage;
+        if (stage.isConnected ||
+            stage.isDisconnected ||
+            stage == VPNStage.error ||
+            stage == VPNStage.auth_failed ||
+            stage == VPNStage.denied) {
+          _cancelConnectTimeout();
+        }
         if (stage == VPNStage.error || stage == VPNStage.auth_failed) {
           _fetchLastError();
         }
-        notifyListeners();
+        _safeNotify();
       },
       onVpnStatusChanged: (status) {
         _status = status;
-        notifyListeners();
+        _safeNotify();
       },
     );
 
-    _openVpn.initialize(
+    await _openVpn.initialize(
       lastStage: (stage) {
         _stage = stage;
-        notifyListeners();
+        _safeNotify();
       },
       lastStatus: (status) {
         _status = status;
-        notifyListeners();
+        _safeNotify();
       },
       disconnectOnTaskRemoved: false,
     );
+
+    _initialized = true;
 
     _logSub = _openVpn.logStream.listen((entry) {
       _logs.add('[${entry.level.name.toUpperCase()}] ${entry.message}');
       if (_logs.length > 200) {
         _logs.removeAt(0);
       }
-      notifyListeners();
+      _safeNotify();
     });
 
     await syncServers();
+  }
+
+  Future<void> _migratePlaintextCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final legacyUser = prefs.getString(_kUsernameKey);
+      final legacyPass = prefs.getString(_kPasswordKey);
+      if ((legacyUser != null && legacyUser.isNotEmpty) ||
+          (legacyPass != null && legacyPass.isNotEmpty)) {
+        await _secureStorage.write(key: _kUsernameKey, value: legacyUser ?? '');
+        await _secureStorage.write(key: _kPasswordKey, value: legacyPass ?? '');
+        await prefs.remove(_kUsernameKey);
+        await prefs.remove(_kPasswordKey);
+      }
+    } catch (_) {
+      // Non-fatal: avoid blocking startup if Keystore is temporarily locked.
+    }
+  }
+
+  void _startConnectTimeout() {
+    _cancelConnectTimeout();
+    _connectTimeoutTimer = Timer(_kConnectTimeout, () async {
+      if (_disposed) return;
+      if (isConnecting && !isConnected) {
+        _lastError = 'Connection timed out. Please try another server.';
+        try {
+          await _openVpn.disconnect();
+        } catch (_) {}
+        _safeNotify();
+      }
+    });
+  }
+
+  void _cancelConnectTimeout() {
+    _connectTimeoutTimer?.cancel();
+    _connectTimeoutTimer = null;
   }
 
   Future<void> _fetchLastError() async {
@@ -86,52 +155,60 @@ class VpnController extends ChangeNotifier {
       final err = await _openVpn.lastError();
       if (err != null && err.trim().isNotEmpty) {
         _lastError = err.trim();
-        notifyListeners();
+        _safeNotify();
       }
     } catch (_) {}
   }
 
   Future<void> syncServers({bool force = false}) async {
     if (_isSyncing) return;
+    if (!force &&
+        _lastSyncedAt != null &&
+        DateTime.now().difference(_lastSyncedAt!) < _kAutoSyncThrottle) {
+      return;
+    }
+
     _isSyncing = true;
     _statusMessage = null;
-    notifyListeners();
+    _safeNotify();
 
-    final result = await serverService.syncServers(force: force);
-    _servers = result.servers;
-    _lastSyncedAt = result.syncedAt;
-    _statusMessage = result.warning;
+    try {
+      final result = await serverService.syncServers(force: force);
+      _servers = result.servers;
+      _lastSyncedAt = result.syncedAt;
+      _statusMessage = result.warning;
 
-    final prefs = await SharedPreferences.getInstance();
-    final savedPath = _selectedServer?.path ?? prefs.getString(_kSelectedPathKey);
+      final prefs = await SharedPreferences.getInstance();
+      final savedPath = _selectedServer?.path ?? prefs.getString(_kSelectedPathKey);
 
-    if (_servers.isEmpty) {
-      _selectedServer = null;
-    } else if (savedPath != null) {
-      final match = _servers.where((s) => s.path == savedPath);
-      if (match.isNotEmpty) {
-        _selectedServer = match.first;
+      if (_servers.isEmpty) {
+        _selectedServer = null;
+      } else if (savedPath != null) {
+        final match = _servers.where((s) => s.path == savedPath);
+        if (match.isNotEmpty) {
+          _selectedServer = match.first;
+        } else {
+          // Previously selected server was deleted from GitHub -> auto switch
+          _selectedServer = _servers.first;
+          await prefs.setString(_kSelectedPathKey, _selectedServer!.path);
+        }
       } else {
-        // Previously selected server was deleted from GitHub -> auto switch
         _selectedServer = _servers.first;
         await prefs.setString(_kSelectedPathKey, _selectedServer!.path);
       }
-    } else {
-      _selectedServer = _servers.first;
-      await prefs.setString(_kSelectedPathKey, _selectedServer!.path);
+    } finally {
+      _isSyncing = false;
+      _safeNotify();
     }
-
-    _isSyncing = false;
-    notifyListeners();
   }
 
   Future<void> selectServer(VpnServer server, {bool reconnectIfConnected = false}) async {
     _selectedServer = server;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kSelectedPathKey, server.path);
-    notifyListeners();
+    _safeNotify();
 
-    if (reconnectIfConnected && isConnected) {
+    if (reconnectIfConnected && (isConnected || isConnecting)) {
       await connect();
     }
   }
@@ -145,44 +222,69 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<void> connect() async {
-    if (_selectedServer == null) {
-      await syncServers(force: true);
-      if (_selectedServer == null) {
-        _lastError = 'No .ovpn server found in GitHub repository.';
-        notifyListeners();
-        return;
-      }
+    if (_isConnectInProgress) return;
+    if (!_initialized) {
+      await init();
     }
 
-    _lastError = null;
-    notifyListeners();
-
-    // Request Android 13+ notification permission gracefully
+    _isConnectInProgress = true;
     try {
-      final status = await Permission.notification.status;
-      if (!status.isGranted) {
-        await Permission.notification.request();
+      if (_selectedServer == null) {
+        await syncServers(force: true);
+        if (_selectedServer == null) {
+          _lastError = 'No .ovpn server found in GitHub repository.';
+          _safeNotify();
+          return;
+        }
       }
-    } catch (_) {}
 
-    final target = _selectedServer!;
-    try {
+      if (isConnected || isConnecting) {
+        await disconnect();
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+
+      _lastError = null;
+      _safeNotify();
+
+      // Request Android 13+ notification permission gracefully
+      try {
+        final status = await Permission.notification.status;
+        if (!status.isGranted) {
+          await Permission.notification.request();
+        }
+      } catch (_) {}
+
+      final target = _selectedServer!;
       final config = await serverService.fetchOvpnConfig(target);
-      final prefs = await SharedPreferences.getInstance();
-      final customUser = prefs.getString(_kUsernameKey)?.trim() ?? '';
-      final customPass = prefs.getString(_kPasswordKey)?.trim() ?? '';
-
-      String username = customUser;
-      String password = customPass;
-
-      // Default credentials fallback for public VPNGate/free servers if auth-user-pass is required
-      if (GitHubServerService.requiresAuthUserPass(config) &&
-          username.isEmpty &&
-          password.isEmpty) {
-        username = 'vpn';
-        password = 'vpn';
+      final detectedProto =
+          GitHubServerService.extractProtocolFromConfig(config, target.protocol);
+      if (detectedProto != target.protocol) {
+        final updatedTarget = target.copyWith(protocol: detectedProto);
+        _selectedServer = updatedTarget;
+        _servers = _servers
+            .map((s) => s.path == updatedTarget.path ? updatedTarget : s)
+            .toList();
+        _safeNotify();
       }
 
+      final creds = await getSavedCredentials();
+      String username = '';
+      String password = '';
+
+      if (GitHubServerService.requiresAuthUserPass(config)) {
+        final isPublicFreeServer = target.path.toLowerCase().contains('vpngate');
+        if (!isPublicFreeServer &&
+            (creds.username.isNotEmpty || creds.password.isNotEmpty)) {
+          username = creds.username;
+          password = creds.password;
+        } else {
+          // Default credentials fallback for public VPNGate/free servers
+          username = 'vpn';
+          password = 'vpn';
+        }
+      }
+
+      _startConnectTimeout();
       final started = await _openVpn.connect(
         config,
         'OneVPN • ${target.name}',
@@ -192,53 +294,66 @@ class VpnController extends ChangeNotifier {
       );
 
       if (!started) {
+        _cancelConnectTimeout();
         _lastError = 'VPN permission was declined.';
-        notifyListeners();
+        _safeNotify();
       }
     } on PlatformException catch (e) {
+      _cancelConnectTimeout();
       _lastError = e.message ?? e.code;
-      notifyListeners();
+      _safeNotify();
     } catch (e) {
+      _cancelConnectTimeout();
       _lastError = e.toString().replaceFirst('Exception: ', '');
-      notifyListeners();
+      _safeNotify();
+    } finally {
+      _isConnectInProgress = false;
     }
   }
 
   Future<void> disconnect() async {
+    _cancelConnectTimeout();
     try {
       await _openVpn.disconnect();
     } catch (e) {
       _lastError = e.toString();
-      notifyListeners();
+      _safeNotify();
     }
   }
 
   Future<void> pingAllServers() async {
     if (_isPinging || _servers.isEmpty) return;
     _isPinging = true;
-    notifyListeners();
+    _safeNotify();
 
-    final updated = List<VpnServer>.from(_servers);
-    // Ping in small parallel batches of 4
-    for (int i = 0; i < updated.length; i += 4) {
-      final end = (i + 4 > updated.length) ? updated.length : i + 4;
-      final batch = updated.sublist(i, end);
-      final results = await Future.wait(
-        batch.map((s) => serverService.measureServerPing(s)),
-      );
-      for (int j = 0; j < results.length; j++) {
-        updated[i + j] = updated[i + j].copyWith(pingMs: results[j]);
+    try {
+      final updated = List<VpnServer>.from(_servers);
+      // Ping in small parallel batches of 4
+      for (int i = 0; i < updated.length; i += 4) {
+        if (_disposed) return;
+        final end = (i + 4 > updated.length) ? updated.length : i + 4;
+        final batch = updated.sublist(i, end);
+        final results = await Future.wait(
+          batch.map((s) => serverService.measureServerPing(s)),
+        );
+        for (int j = 0; j < results.length; j++) {
+          final latency = results[j];
+          updated[i + j] = updated[i + j].copyWith(
+            pingMs: latency,
+            clearPing: latency == null,
+          );
+        }
+        _servers = List<VpnServer>.from(updated);
+        if (_selectedServer != null) {
+          final match = _servers.where((s) => s.path == _selectedServer!.path);
+          if (match.isNotEmpty) _selectedServer = match.first;
+        }
+        _safeNotify();
       }
-      _servers = List<VpnServer>.from(updated);
-      if (_selectedServer != null) {
-        final match = _servers.where((s) => s.path == _selectedServer!.path);
-        if (match.isNotEmpty) _selectedServer = match.first;
-      }
-      notifyListeners();
+    } finally {
+      _isPinging = false;
+      _safeNotify();
     }
-
-    _isPinging = false;
-    notifyListeners();
   }
 
   Future<void> connectSmartFastest() async {
@@ -248,7 +363,7 @@ class VpnController extends ChangeNotifier {
     if (_servers.isEmpty) return;
 
     await pingAllServers();
-    final reachable = _servers.where((s) => s.pingMs != null).toList()
+    final reachable = _servers.where((s) => s.pingMs != null && s.pingMs! >= 0).toList()
       ..sort((a, b) => a.pingMs!.compareTo(b.pingMs!));
 
     final best = reachable.isNotEmpty ? reachable.first : _servers.first;
@@ -263,17 +378,21 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<({String username, String password})> getSavedCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    return (
-      username: prefs.getString(_kUsernameKey) ?? '',
-      password: prefs.getString(_kPasswordKey) ?? '',
-    );
+    try {
+      final user = await _secureStorage.read(key: _kUsernameKey);
+      final pass = await _secureStorage.read(key: _kPasswordKey);
+      return (
+        username: (user ?? '').trim(),
+        password: (pass ?? '').trim(),
+      );
+    } catch (_) {
+      return (username: '', password: '');
+    }
   }
 
   Future<void> saveCredentials(String username, String password) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kUsernameKey, username.trim());
-    await prefs.setString(_kPasswordKey, password.trim());
+    await _secureStorage.write(key: _kUsernameKey, value: username.trim());
+    await _secureStorage.write(key: _kPasswordKey, value: password.trim());
   }
 
   String get stageLabel {
@@ -311,8 +430,13 @@ class VpnController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _cancelConnectTimeout();
     _logSub?.cancel();
-    _openVpn.dispose();
+    if (_initialized) {
+      _openVpn.dispose();
+    }
+    serverService.dispose();
     super.dispose();
   }
 }

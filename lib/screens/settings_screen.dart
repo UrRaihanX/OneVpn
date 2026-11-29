@@ -46,10 +46,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveSettings() async {
-    await widget.controller.serverService.saveRepoConfig(
-      _ownerCtrl.text,
-      _repoCtrl.text,
-    );
+    try {
+      await widget.controller.serverService.saveRepoConfig(
+        _ownerCtrl.text,
+        _repoCtrl.text,
+      );
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
+      return;
+    }
     await widget.controller.saveCredentials(_userCtrl.text, _passCtrl.text);
     await widget.controller.syncServers(force: true);
     if (!mounted) return;

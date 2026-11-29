@@ -36,23 +36,61 @@ class GitHubServerService {
   static const String _kRepoOwnerKey = 'onevpn_repo_owner';
   static const String _kRepoNameKey = 'onevpn_repo_name';
 
+  static final RegExp _githubSegmentRe = RegExp(r'^[A-Za-z0-9_.-]{1,100}$');
+  static final RegExp _dangerousDirectiveRe = RegExp(
+    r'^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin)\b',
+    caseSensitive: false,
+  );
+
+  final http.Client _client;
+
+  GitHubServerService({http.Client? client}) : _client = client ?? http.Client();
+
+  void dispose() {
+    _client.close();
+  }
+
+  static bool isValidGitHubSegment(String value) {
+    final trimmed = value.trim();
+    return _githubSegmentRe.hasMatch(trimmed) && trimmed != '.' && trimmed != '..';
+  }
+
   Future<({String owner, String repo})> getRepoConfig() async {
     final prefs = await SharedPreferences.getInstance();
+    final savedOwner = prefs.getString(_kRepoOwnerKey)?.trim() ?? '';
+    final savedRepo = prefs.getString(_kRepoNameKey)?.trim() ?? '';
     return (
-      owner: prefs.getString(_kRepoOwnerKey)?.trim().isNotEmpty == true
-          ? prefs.getString(_kRepoOwnerKey)!.trim()
-          : defaultOwner,
-      repo: prefs.getString(_kRepoNameKey)?.trim().isNotEmpty == true
-          ? prefs.getString(_kRepoNameKey)!.trim()
-          : defaultRepo,
+      owner: isValidGitHubSegment(savedOwner) ? savedOwner : defaultOwner,
+      repo: isValidGitHubSegment(savedRepo) ? savedRepo : defaultRepo,
     );
   }
 
   Future<void> saveRepoConfig(String owner, String repo) async {
+    final cleanOwner = owner.trim();
+    final cleanRepo = repo.trim();
+    if (!isValidGitHubSegment(cleanOwner) || !isValidGitHubSegment(cleanRepo)) {
+      throw const FormatException(
+        'Invalid GitHub owner or repository name. Use letters, numbers, ".", "_", or "-".',
+      );
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kRepoOwnerKey, owner.trim());
-    await prefs.setString(_kRepoNameKey, repo.trim());
+    final prevOwner = prefs.getString(_kRepoOwnerKey)?.trim();
+    final prevRepo = prefs.getString(_kRepoNameKey)?.trim();
+
+    await prefs.setString(_kRepoOwnerKey, cleanOwner);
+    await prefs.setString(_kRepoNameKey, cleanRepo);
     await prefs.remove(_kEtagKey);
+
+    if (prevOwner != cleanOwner || prevRepo != cleanRepo) {
+      await prefs.remove(_kServersCacheKey);
+      await prefs.remove(_kLastSyncKey);
+      for (final key in prefs.getKeys().toList()) {
+        if (key.startsWith(_kOvpnPrefix) || key.startsWith(_kOvpnShaPrefix)) {
+          await prefs.remove(key);
+        }
+      }
+    }
   }
 
   /// Syncs all `.ovpn` files from the GitHub repository using the recursive Git Trees API.
@@ -65,8 +103,10 @@ class GitHubServerService {
     final cachedList = _loadCachedServers(prefs);
     final savedEtag = force ? null : prefs.getString(_kEtagKey);
 
-    final treeUri = Uri.parse(
-      'https://api.github.com/repos/${repoCfg.owner}/${repoCfg.repo}/git/trees/HEAD?recursive=1',
+    final treeUri = Uri.https(
+      'api.github.com',
+      '/repos/${repoCfg.owner}/${repoCfg.repo}/git/trees/HEAD',
+      {'recursive': '1'},
     );
 
     final headers = <String, String>{
@@ -79,7 +119,7 @@ class GitHubServerService {
     }
 
     try {
-      final response = await http
+      final response = await _client
           .get(treeUri, headers: headers)
           .timeout(const Duration(seconds: 15));
 
@@ -171,6 +211,17 @@ class GitHubServerService {
         );
       }
 
+      if (response.statusCode == 403 &&
+          response.headers['x-ratelimit-remaining'] == '0') {
+        return SyncResult(
+          servers: cachedList,
+          fromCache: true,
+          notModified: false,
+          syncedAt: _loadLastSync(prefs) ?? now,
+          warning: 'GitHub API rate limit reached. Showing cached servers; try again shortly.',
+        );
+      }
+
       // Repo might be empty (409) or not found (404)
       if (response.statusCode == 409) {
         await prefs.setString(_kServersCacheKey, jsonEncode([]));
@@ -212,8 +263,8 @@ class GitHubServerService {
     }
   }
 
-  /// Downloads (or returns SHA-verified cached) `.ovpn` file content and applies
-  /// OpenVPN 2.6+/2.7 compatibility guards for legacy ciphers if needed.
+  /// Downloads (or returns SHA-verified cached) `.ovpn` file content, strips dangerous
+  /// script directives, validates the remote endpoint, and applies cipher compatibility guards.
   Future<String> fetchOvpnConfig(VpnServer server) async {
     final prefs = await SharedPreferences.getInstance();
     final cachedSha = prefs.getString('$_kOvpnShaPrefix${server.path}');
@@ -225,7 +276,7 @@ class GitHubServerService {
 
     // Add ?sha= query param to bypass any stale HTTP/CDN cache when file is edited
     final uri = Uri.parse('${server.rawUrl}?sha=${server.sha}');
-    final response = await http
+    final response = await _client
         .get(uri, headers: {'User-Agent': 'OneVPN-Android/1.0'})
         .timeout(const Duration(seconds: 20));
 
@@ -233,25 +284,51 @@ class GitHubServerService {
       throw Exception('Failed to download ${server.name} (HTTP ${response.statusCode})');
     }
 
-    final prepared = _prepareOvpnForOpenVpn27(response.body);
+    final prepared = sanitizeAndPrepareOvpn(response.body);
     await prefs.setString('$_kOvpnPrefix${server.path}', prepared);
     await prefs.setString('$_kOvpnShaPrefix${server.path}', server.sha);
     return prepared;
   }
 
-  /// Measures TCP socket latency to the remote host:port defined in the server's `.ovpn` config.
+  /// Measures latency to the server's remote endpoint.
+  /// Uses direct TCP handshake for TCP profiles; for UDP profiles attempts the
+  /// configured port first and falls back to host TCP 443/80 reachability so UDP
+  /// servers are not systematically excluded from Smart Fastest.
   Future<int?> measureServerPing(VpnServer server) async {
     try {
       final config = await fetchOvpnConfig(server);
       final remote = extractRemoteEndpoint(config);
       if (remote == null) return null;
 
+      final proto = extractProtocolFromConfig(config, server.protocol);
+      final directRtt = await _tcpProbe(remote.host, remote.port);
+      if (directRtt != null) return directRtt;
+
+      if (proto == 'UDP') {
+        for (final fallbackPort in const [443, 80]) {
+          if (fallbackPort == remote.port) continue;
+          final rtt = await _tcpProbe(
+            remote.host,
+            fallbackPort,
+            timeout: const Duration(milliseconds: 1500),
+          );
+          if (rtt != null) return rtt;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<int?> _tcpProbe(
+    String host,
+    int port, {
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    try {
       final sw = Stopwatch()..start();
-      final socket = await Socket.connect(
-        remote.host,
-        remote.port,
-        timeout: const Duration(seconds: 3),
-      );
+      final socket = await Socket.connect(host, port, timeout: timeout);
       sw.stop();
       socket.destroy();
       return sw.elapsedMilliseconds;
@@ -266,7 +343,7 @@ class GitHubServerService {
     if (match == null) return null;
     final host = match.group(1);
     final port = int.tryParse(match.group(2) ?? '');
-    if (host == null || port == null) return null;
+    if (host == null || port == null || port <= 0 || port > 65535) return null;
     return (host: host, port: port);
   }
 
@@ -281,13 +358,45 @@ class GitHubServerService {
     return RegExp(r'^auth-user-pass\b', multiLine: true).hasMatch(ovpnContent);
   }
 
-  static String _prepareOvpnForOpenVpn27(String raw) {
-    var cfg = raw.replaceAll('\r\n', '\n').trim();
+  /// Strips potentially dangerous script/plugin execution directives, verifies a
+  /// `remote` entry exists, and appends modern cipher negotiation without
+  /// unconditionally weakening security with BF-CBC.
+  static String sanitizeAndPrepareOvpn(String raw) {
+    final normalized = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final safeLines = <String>[];
+    var inInlineBlock = false;
+
+    for (final line in normalized.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.startsWith('<') && !trimmed.startsWith('</') && trimmed.endsWith('>')) {
+        inInlineBlock = true;
+        safeLines.add(line);
+        continue;
+      }
+      if (trimmed.startsWith('</') && trimmed.endsWith('>')) {
+        inInlineBlock = false;
+        safeLines.add(line);
+        continue;
+      }
+      if (!inInlineBlock && _dangerousDirectiveRe.hasMatch(line)) {
+        continue;
+      }
+      safeLines.add(line);
+    }
+
+    var cfg = safeLines.join('\n').trim();
+    if (extractRemoteEndpoint(cfg) == null) {
+      throw const FormatException('Invalid .ovpn configuration: missing valid remote host/port.');
+    }
+
     final lower = cfg.toLowerCase();
-    // Ensure legacy BF-CBC / AES-128-CBC servers (e.g., VPNGate) negotiate cleanly on OpenVPN 2.7
     if (!lower.contains('data-ciphers')) {
-      cfg = '$cfg\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC:BF-CBC\n'
-          'data-ciphers-fallback AES-128-CBC\n';
+      final needsLegacyBlowfish = RegExp(r'^cipher\s+bf-cbc\b', multiLine: true).hasMatch(lower);
+      final ciphers = needsLegacyBlowfish
+          ? 'AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC:BF-CBC'
+          : 'AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC';
+      final fallback = needsLegacyBlowfish ? 'BF-CBC' : 'AES-128-CBC';
+      cfg = '$cfg\ndata-ciphers $ciphers\ndata-ciphers-fallback $fallback\n';
     }
     return cfg;
   }
