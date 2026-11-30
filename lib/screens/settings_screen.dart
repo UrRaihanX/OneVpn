@@ -131,6 +131,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: s.autoConnect,
                 onChanged: s.setAutoConnect,
               ),
+              OvSwitchRow(
+                title: 'Auto-reconnect',
+                subtitle:
+                    'If the tunnel drops while the app is open, retry up to 3 times. Disconnecting yourself never retries.',
+                value: s.autoReconnect,
+                onChanged: s.setAutoReconnect,
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   OvSpace.gutter,

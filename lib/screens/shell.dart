@@ -42,6 +42,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _ctrl.appInForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
       // Pick up added/edited/deleted .ovpn files when returning to the app.
       _ctrl.syncServers();

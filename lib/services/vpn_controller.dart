@@ -73,6 +73,18 @@ class VpnController extends ChangeNotifier {
   int _lastOut = 0;
   bool _usageBaselineSet = false;
 
+  // Auto-reconnect. A drop the user did not ask for is retried a few times.
+  static const int _kMaxAutoRetries = 3;
+  static const Duration _kStableSession = Duration(minutes: 2);
+  bool _userStopped = false;
+  int _autoRetries = 0;
+  DateTime? _connectedAt;
+  Timer? _retryTimer;
+
+  /// Auto-reconnect only runs while the app is on screen, so tapping
+  /// Disconnect in the system notification is never overridden.
+  bool appInForeground = true;
+
   // Rolling throughput samples (bytes/s) for the activity chart.
   static const int _kHistoryLen = 60;
   final List<int> _speedInHistory = [];
@@ -240,7 +252,14 @@ class VpnController extends ChangeNotifier {
 
   // ---- stage hooks ---------------------------------------------------------
 
+  void _log(String line) {
+    _logs.add('[APP] $line');
+    if (_logs.length > 200) _logs.removeAt(0);
+  }
+
   void _onConnected() {
+    _connectedAt = DateTime.now();
+    _retryTimer?.cancel();
     _speedInHistory.clear();
     _speedOutHistory.clear();
     _lastError = null;
@@ -255,6 +274,14 @@ class VpnController extends ChangeNotifier {
   }
 
   void _onLeftConnected() {
+    final lasted = _connectedAt == null
+        ? Duration.zero
+        : DateTime.now().difference(_connectedAt!);
+    _connectedAt = null;
+    _log('Tunnel closed after ${lasted.inSeconds}s '
+        '(${_userStopped ? 'stopped from the app' : 'not requested by the app'})');
+    if (lasted >= _kStableSession) _autoRetries = 0;
+    _maybeAutoReconnect();
     _usageBaselineSet = false;
     unawaited(settings.flushUsage());
     _publicIp = null;
@@ -330,6 +357,8 @@ class VpnController extends ChangeNotifier {
     _connectTimeoutTimer = Timer(_kConnectTimeout, () async {
       if (_disposed) return;
       if (isConnecting && !isConnected) {
+        _userStopped = true;
+        _log('Connect timeout (${_kConnectTimeout.inSeconds}s), stopping');
         _fail('Connection timed out. Please try another server.',
             ErrorKind.timeout);
         try {
@@ -432,7 +461,35 @@ class VpnController extends ChangeNotifier {
     }
   }
 
-  Future<void> connect() async {
+  /// Retries a tunnel that dropped without the user asking for it.
+  void _maybeAutoReconnect() {
+    if (_userStopped || !settings.autoReconnect || _disposed) return;
+    if (!appInForeground || _selectedServer == null) return;
+    final ended = _stage == VPNStage.disconnecting ||
+        _stage == VPNStage.exiting ||
+        _stage.isDisconnected;
+    if (!ended) return; // the engine is retrying by itself
+    // Android revoked permission or login failed: retrying cannot help.
+    if (_errorKind == ErrorKind.permission || _errorKind == ErrorKind.auth) return;
+
+    if (_autoRetries >= _kMaxAutoRetries) {
+      _log('Auto-reconnect gave up after $_autoRetries attempts');
+      _fail('The connection keeps dropping. Try another server.');
+      return;
+    }
+    _autoRetries++;
+    final attempt = _autoRetries;
+    final delay = Duration(seconds: 2 * attempt);
+    _log('Auto-reconnect $attempt/$_kMaxAutoRetries in ${delay.inSeconds}s');
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      if (_disposed || _userStopped) return;
+      if (!_stage.isDisconnected && _stage != VPNStage.exiting) return;
+      connect(isAutoRetry: true);
+    });
+  }
+
+  Future<void> connect({bool isAutoRetry = false}) async {
     if (_isConnectInProgress) return;
     if (!_initialized) {
       await init();
@@ -454,6 +511,9 @@ class VpnController extends ChangeNotifier {
         await Future<void>.delayed(const Duration(milliseconds: 350));
       }
 
+      _userStopped = false;
+      if (!isAutoRetry) _autoRetries = 0;
+      _retryTimer?.cancel();
       _lastError = null;
       _errorKind = ErrorKind.none;
       _safeNotify();
@@ -526,6 +586,9 @@ class VpnController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    _userStopped = true;
+    _retryTimer?.cancel();
+    _log('Disconnect requested from the app');
     _cancelConnectTimeout();
     try {
       await _openVpn.disconnect();
@@ -792,6 +855,7 @@ class VpnController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelConnectTimeout();
+    _retryTimer?.cancel();
     _ipTimer?.cancel();
     _logSub?.cancel();
     settings.removeListener(_safeNotify);

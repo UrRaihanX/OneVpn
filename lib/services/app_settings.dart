@@ -8,6 +8,7 @@ import 'ovpn_tuning.dart';
 class AppSettings extends ChangeNotifier {
   static const _kTheme = 'ov_theme_mode';
   static const _kAutoConnect = 'ov_auto_connect';
+  static const _kAutoReconnect = 'ov_auto_reconnect';
   static const _kShowIp = 'ov_show_public_ip';
   static const _kProtocol = 'ov_preferred_protocol';
   static const _kDnsPreset = 'ov_dns_preset';
@@ -27,6 +28,7 @@ class AppSettings extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.dark;
   bool autoConnect = false;
+  bool autoReconnect = true;
   bool showPublicIp = true;
 
   /// 'AUTO', 'UDP' or 'TCP'. Steers "Fastest" and the default server filter.
@@ -69,6 +71,7 @@ class AppSettings extends ChangeNotifier {
       _ => ThemeMode.dark,
     };
     autoConnect = p.getBool(_kAutoConnect) ?? false;
+    autoReconnect = p.getBool(_kAutoReconnect) ?? true;
     showPublicIp = p.getBool(_kShowIp) ?? true;
 
     preferredProtocol = switch (p.getString(_kProtocol)) {
@@ -117,6 +120,12 @@ class AppSettings extends ChangeNotifier {
     autoConnect = v;
     notifyListeners();
     await (await _prefs).setBool(_kAutoConnect, v);
+  }
+
+  Future<void> setAutoReconnect(bool v) async {
+    autoReconnect = v;
+    notifyListeners();
+    await (await _prefs).setBool(_kAutoReconnect, v);
   }
 
   Future<void> setShowPublicIp(bool v) async {
