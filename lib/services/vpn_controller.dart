@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/vpn_server.dart';
 import 'app_settings.dart';
+import 'geo_service.dart';
 import 'github_server_service.dart';
 import 'ovpn_tuning.dart';
 
@@ -36,6 +37,7 @@ class VpnController extends ChangeNotifier {
 
   final GitHubServerService serverService = GitHubServerService();
   final AppSettings settings = AppSettings();
+  final GeoService geo = GeoService();
   final http.Client _ipClient = http.Client();
   late final OpenVPN _openVpn;
 
@@ -148,6 +150,12 @@ class VpnController extends ChangeNotifier {
     return out;
   }
 
+  /// City of a server's IP, or null until the lookup finishes.
+  String? cityOf(VpnServer s) => geo.cityFor(s.host);
+
+  void resolveCities(Iterable<VpnServer> servers) =>
+      geo.request(servers.map((s) => s.host));
+
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
@@ -172,6 +180,8 @@ class VpnController extends ChangeNotifier {
 
     await settings.load();
     settings.addListener(_safeNotify);
+    await geo.load();
+    geo.addListener(_safeNotify);
 
     await _migratePlaintextCredentials();
 
@@ -859,6 +869,8 @@ class VpnController extends ChangeNotifier {
     _ipTimer?.cancel();
     _logSub?.cancel();
     settings.removeListener(_safeNotify);
+    geo.removeListener(_safeNotify);
+    geo.dispose();
     unawaited(settings.flushUsage());
     _ipClient.close();
     if (_initialized) {

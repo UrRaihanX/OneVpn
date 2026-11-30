@@ -383,7 +383,7 @@ class _ServerStrip extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      s == null ? 'Open the server list' : '${s.name}  ·  ${s.protocol}',
+                      s == null ? 'Open the server list' : '${s.host}  ·  ${s.protocol}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: OvText.mono(t.textDim, size: 12),

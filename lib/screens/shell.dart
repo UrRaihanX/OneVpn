@@ -128,8 +128,8 @@ class _BottomBar extends StatelessWidget {
   });
 
   static const _items = <({String label, IconData icon, IconData active})>[
-    (label: 'CONNECT', icon: Icons.shield_outlined, active: Icons.shield),
-    (label: 'SERVERS', icon: Icons.language_rounded, active: Icons.public),
+    (label: 'HOME', icon: Icons.shield_outlined, active: Icons.shield),
+    (label: 'LOCATIONS', icon: Icons.language_rounded, active: Icons.public),
     (
       label: 'ACTIVITY',
       icon: Icons.monitor_heart_outlined,

@@ -157,6 +157,18 @@ class _ServerListScreenState extends State<ServerListScreen> {
     final hasServers = c.servers.isNotEmpty;
     final noMatches = hasServers && groups.isEmpty;
 
+    // Look up cities (cached, deduplicated) for rows that are or may be shown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final wanted = <VpnServer>[
+        for (final it in items)
+          if (it.kind == _Kind.flat) it.server!,
+        for (final g in groups)
+          if (_isOpen(g)) ...g.servers,
+      ];
+      c.resolveCities(wanted.take(60));
+    });
+
     // Open the country of the selected server the first time we have data.
     if (!_seededExpanded && c.selectedServer != null) {
       _expanded.add(c.selectedServer!.country);
@@ -327,7 +339,8 @@ class _ServerListScreenState extends State<ServerListScreen> {
                 selected: c.selectedServer?.path == s.path,
                 child: _ServerTile(
                   server: s,
-                  leadingFlag: true,
+                  city: c.cityOf(s),
+                  showCountry: true,
                   selected: c.selectedServer?.path == s.path,
                   favorite: c.settings.isFavorite(s.path),
                   onTap: () => pick(s),
@@ -380,7 +393,8 @@ class _ServerListScreenState extends State<ServerListScreen> {
                                       duration: _dur(context, OvMotion.base),
                                       child: _ServerTile(
                                         server: g.servers[k],
-                                        leadingFlag: false,
+                                        city: c.cityOf(g.servers[k]),
+                                        showCountry: false,
                                         selected: c.selectedServer?.path ==
                                             g.servers[k].path,
                                         favorite:
@@ -439,21 +453,18 @@ class _FlagBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.ov;
-    return Container(
+    // Just the flag: no circle, no border.
+    return SizedBox(
       width: 40,
       height: 40,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: t.raised,
-        shape: BoxShape.circle,
-        border: Border.all(color: t.line),
+      child: Center(
+        child: flag.isEmpty
+            ? Text(code,
+                style: OvText.mono(t.text, size: 13, weight: FontWeight.w700))
+            : ExcludeSemantics(
+                child: Text(flag, style: const TextStyle(fontSize: 30, height: 1.1)),
+              ),
       ),
-      child: flag.isEmpty
-          ? Text(code,
-              style: OvText.mono(t.text, size: 13, weight: FontWeight.w700))
-          : ExcludeSemantics(
-              child: Text(flag, style: const TextStyle(fontSize: 22, height: 1.1)),
-            ),
     );
   }
 }
@@ -535,7 +546,8 @@ class _GroupHeader extends StatelessWidget {
 
 class _ServerTile extends StatelessWidget {
   final VpnServer server;
-  final bool leadingFlag;
+  final String? city;
+  final bool showCountry;
   final bool selected;
   final bool favorite;
   final VoidCallback onTap;
@@ -543,7 +555,8 @@ class _ServerTile extends StatelessWidget {
 
   const _ServerTile({
     required this.server,
-    required this.leadingFlag,
+    required this.city,
+    required this.showCountry,
     required this.selected,
     required this.favorite,
     required this.onTap,
@@ -554,19 +567,20 @@ class _ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.ov;
     final ms = server.pingMs;
+    final title = city ?? server.country;
     return Semantics(
       button: true,
       selected: selected,
       label:
-          '${server.country}, ${server.name}, ${server.protocol}${ms == null ? '' : ', $ms milliseconds'}',
+          '$title, ${server.country}, ${server.host}, ${server.protocol}${ms == null ? '' : ', $ms milliseconds'}',
       child: InkWell(
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints: const BoxConstraints(minHeight: 76),
           decoration: BoxDecoration(
             color: selected ? t.raised : Colors.transparent,
             border: Border(
-              top: leadingFlag ? BorderSide.none : BorderSide(color: t.line),
+              top: showCountry ? BorderSide.none : BorderSide(color: t.line),
               left: BorderSide(
                 color: selected ? t.signal : Colors.transparent,
                 width: 3,
@@ -581,42 +595,38 @@ class _ServerTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              leadingFlag
-                  ? _FlagBadge(flag: server.flag, code: server.countryCode)
-                  : Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? t.signal : t.bg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        selected ? Icons.check_rounded : Icons.dns_outlined,
-                        size: 18,
-                        color: selected ? t.onSignal : t.textDim,
-                      ),
-                    ),
+              _FlagBadge(flag: server.flag, code: server.countryCode),
               const SizedBox(width: OvSpace.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      leadingFlag ? server.country : server.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: OvText.sans(
-                        selected ? t.signal : t.text,
-                        size: 15,
-                        weight: FontWeight.w600,
+                    AnimatedSwitcher(
+                      duration: OvMotion.base,
+                      child: Text(
+                        title,
+                        key: ValueKey(title),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OvText.sans(
+                          selected ? t.signal : t.text,
+                          size: 15,
+                          weight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      leadingFlag
-                          ? '${server.name}  ·  ${server.protocol}'
+                      server.host,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: OvText.mono(t.text, size: 12),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      showCountry
+                          ? '${server.protocol}  ·  ${server.country}'
                           : server.protocol,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
