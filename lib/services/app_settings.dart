@@ -34,7 +34,7 @@ class AppSettings extends ChangeNotifier {
   /// 'AUTO', 'UDP' or 'TCP'. Steers "Fastest" and the default server filter.
   String preferredProtocol = 'AUTO';
 
-  /// 'off', 'cloudflare', 'google', 'quad9' or 'custom'.
+  /// 'off', 'cloudflare', 'google', 'quad9', 'adguard' or 'custom'.
   String dnsPreset = 'off';
   String customDns = '';
 

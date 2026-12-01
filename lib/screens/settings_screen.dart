@@ -15,16 +15,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _ownerCtrl = TextEditingController();
-  final _repoCtrl = TextEditingController();
-  final _branchCtrl = TextEditingController();
-  final _userCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
   final _dnsCtrl = TextEditingController();
 
   bool _loaded = false;
-  bool _saving = false;
-  bool _showPass = false;
   String? _dnsError;
 
   @override
@@ -35,25 +28,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _load() async {
     final c = VpnScope.read(context);
-    final repo = await c.serverService.getRepoConfig();
-    final creds = await c.getSavedCredentials();
     if (!mounted) return;
-    _ownerCtrl.text = repo.owner;
-    _repoCtrl.text = repo.repo;
-    _branchCtrl.text = repo.branch;
-    _userCtrl.text = creds.username;
-    _passCtrl.text = creds.password;
     _dnsCtrl.text = c.settings.customDns;
     setState(() => _loaded = true);
   }
 
   @override
   void dispose() {
-    _ownerCtrl.dispose();
-    _repoCtrl.dispose();
-    _branchCtrl.dispose();
-    _userCtrl.dispose();
-    _passCtrl.dispose();
     _dnsCtrl.dispose();
     super.dispose();
   }
@@ -63,30 +44,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final m = ScaffoldMessenger.of(context);
     m.hideCurrentSnackBar();
     m.showSnackBar(SnackBar(content: Text(msg)));
-  }
-
-  Future<void> _saveSource(VpnController c) async {
-    setState(() => _saving = true);
-    try {
-      await c.serverService.saveRepoConfig(
-        _ownerCtrl.text,
-        _repoCtrl.text,
-        branch: _branchCtrl.text,
-      );
-    } on FormatException catch (e) {
-      if (mounted) setState(() => _saving = false);
-      _toast(e.message);
-      return;
-    }
-    try {
-      await c.saveCredentials(_userCtrl.text, _passCtrl.text);
-      await c.syncServers(force: true);
-      _toast('Saved. Servers synced.');
-    } catch (_) {
-      _toast('Could not save everything. Try again.');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _applyCustomDns(VpnController c) async {
@@ -218,6 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ('cloudflare', 'Cloudflare'),
                           ('google', 'Google'),
                           ('quad9', 'Quad9'),
+                          ('adguard', 'AdGuard'),
                           ('custom', 'Custom'),
                         ])
                           ChoiceChip(
@@ -299,87 +257,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               (value: ThemeMode.dark, label: 'DARK'),
               (value: ThemeMode.light, label: 'LIGHT'),
               (value: ThemeMode.system, label: 'SYSTEM'),
-            ],
-          ),
-        ),
-
-        // ---- server source ---------------------------------------------------
-        const SectionLabel('Server source'),
-        Container(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
-          padding: const EdgeInsets.fromLTRB(
-            OvSpace.gutter,
-            OvSpace.lg,
-            OvSpace.gutter,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'OneVPN adds, updates and removes servers whenever .ovpn files change in this GitHub repository.',
-                style: OvText.sans(t.textDim, size: 12.5),
-              ),
-              const SizedBox(height: OvSpace.md),
-              TextField(
-                controller: _ownerCtrl,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'GitHub owner'),
-              ),
-              const SizedBox(height: OvSpace.md),
-              TextField(
-                controller: _repoCtrl,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Repository'),
-              ),
-              const SizedBox(height: OvSpace.md),
-              TextField(
-                controller: _branchCtrl,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Branch (default: data)'),
-              ),
-              const SizedBox(height: OvSpace.xl),
-              Text('OpenVPN login (optional)',
-                  style: OvText.sans(t.text, size: 15, weight: FontWeight.w500)),
-              const SizedBox(height: 2),
-              Text(
-                'Leave blank for certificate-only or public servers. Stored in the Android Keystore.',
-                style: OvText.sans(t.textDim, size: 12.5),
-              ),
-              const SizedBox(height: OvSpace.md),
-              TextField(
-                controller: _userCtrl,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(labelText: 'Username'),
-              ),
-              const SizedBox(height: OvSpace.md),
-              TextField(
-                controller: _passCtrl,
-                obscureText: !_showPass,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  suffixIcon: IconButton(
-                    tooltip: _showPass ? 'Hide password' : 'Show password',
-                    icon: Icon(
-                      _showPass
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      color: t.textDim,
-                    ),
-                    onPressed: () => setState(() => _showPass = !_showPass),
-                  ),
-                ),
-              ),
-              const SizedBox(height: OvSpace.lg),
-              OvButton(
-                label: 'SAVE AND SYNC',
-                icon: Icons.save_rounded,
-                loading: _saving,
-                onPressed: () => _saveSource(c),
-              ),
             ],
           ),
         ),

@@ -9,6 +9,7 @@ class OvpnTuning {
     'cloudflare': ['1.1.1.1', '1.0.0.1'],
     'google': ['8.8.8.8', '8.8.4.4'],
     'quad9': ['9.9.9.9', '149.112.112.112'],
+    'adguard': ['94.140.14.14', '94.140.15.15'],
   };
 
   /// Parses a comma/space separated list and keeps only valid IP addresses.
