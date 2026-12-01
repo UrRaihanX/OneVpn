@@ -25,6 +25,18 @@ class VpnServer {
 
   String get id => path;
 
+  /// Server address without the port, parsed from the profile name
+  /// ("199.58.83.11:53" -> "199.58.83.11").
+  String get host => hostFromName(name);
+
+  static String hostFromName(String name) {
+    final ip = RegExp(r'\b(\d{1,3}(?:\.\d{1,3}){3})\b').firstMatch(name);
+    if (ip != null) return ip.group(1)!;
+    final hostPort = RegExp(r'^([^\s:]+):\d{1,5}$').firstMatch(name.trim());
+    if (hostPort != null) return hostPort.group(1)!;
+    return name.trim();
+  }
+
   VpnServer copyWith({
     String? protocol,
     int? pingMs,

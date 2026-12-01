@@ -1,297 +1,284 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import '../services/ovpn_tuning.dart';
 import '../services/vpn_controller.dart';
+import '../services/vpn_scope.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ov_widgets.dart';
+import 'about_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
-  final VpnController controller;
-
-  const SettingsScreen({super.key, required this.controller});
+  const SettingsScreen({super.key});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _ownerCtrl = TextEditingController();
-  final _repoCtrl = TextEditingController();
-  final _branchCtrl = TextEditingController();
-  final _userCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
+  final _dnsCtrl = TextEditingController();
+
   bool _loaded = false;
+  String? _dnsError;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   Future<void> _load() async {
-    final repo = await widget.controller.serverService.getRepoConfig();
-    final creds = await widget.controller.getSavedCredentials();
+    final c = VpnScope.read(context);
     if (!mounted) return;
-    _ownerCtrl.text = repo.owner;
-    _repoCtrl.text = repo.repo;
-    _branchCtrl.text = repo.branch;
-    _userCtrl.text = creds.username;
-    _passCtrl.text = creds.password;
+    _dnsCtrl.text = c.settings.customDns;
     setState(() => _loaded = true);
   }
 
   @override
   void dispose() {
-    _ownerCtrl.dispose();
-    _repoCtrl.dispose();
-    _branchCtrl.dispose();
-    _userCtrl.dispose();
-    _passCtrl.dispose();
+    _dnsCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _saveSettings() async {
-    try {
-      await widget.controller.serverService.saveRepoConfig(
-        _ownerCtrl.text,
-        _repoCtrl.text,
-        branch: _branchCtrl.text,
-      );
-    } on FormatException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+  void _toast(String msg) {
+    if (!mounted) return;
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _applyCustomDns(VpnController c) async {
+    final raw = _dnsCtrl.text.trim();
+    if (!OvpnTuning.isValidDnsList(raw)) {
+      setState(() => _dnsError = 'Enter valid IP addresses, e.g. 1.1.1.1, 8.8.8.8');
       return;
     }
-    await widget.controller.saveCredentials(_userCtrl.text, _passCtrl.text);
-    await widget.controller.syncServers(force: true);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Settings saved & servers synced from GitHub.')),
-    );
+    setState(() => _dnsError = null);
+    await c.settings.setCustomDns(raw);
+    FocusManager.instance.primaryFocus?.unfocus();
+    _toast(c.isConnected
+        ? 'DNS saved. Reconnect to apply it.'
+        : 'DNS saved. Applied on next connect.');
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings & Logs')),
-      body: !_loaded
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _SectionCard(
-                  title: 'GitHub Server Repository',
-                  subtitle:
-                      'OneVPN automatically adds, updates, and deletes servers whenever .ovpn files change here.',
-                  child: Column(
-                    children: [
-                      _InputField(controller: _ownerCtrl, label: 'GitHub Username / Owner'),
-                      const SizedBox(height: 10),
-                      _InputField(controller: _repoCtrl, label: 'Repository Name'),
-                      const SizedBox(height: 10),
-                      _InputField(controller: _branchCtrl, label: 'Branch (default: data)'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SectionCard(
-                  title: 'OpenVPN Auth Credentials (Optional)',
-                  subtitle:
-                      'Leave blank for certificate-only or public servers (defaults to vpn/vpn if prompted).',
-                  child: Column(
-                    children: [
-                      _InputField(controller: _userCtrl, label: 'Username'),
-                      const SizedBox(height: 10),
-                      _InputField(controller: _passCtrl, label: 'Password', obscure: true),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: OneVpnColors.cyan,
-                      foregroundColor: OneVpnColors.bgDark,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _saveSettings,
-                    icon: const Icon(Icons.save_rounded),
-                    label: const Text(
-                      'Save & Sync Now',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _SectionCard(
-                  title: 'System Protection',
-                  subtitle: 'Enable Android Always-On VPN & Block connections without VPN.',
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: OneVpnColors.cyan,
-                        side: const BorderSide(color: OneVpnColors.border),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed: () => widget.controller.openSystemVpnSettings(),
-                      icon: const Icon(Icons.shield_outlined),
-                      label: const Text('Open Android Kill Switch Settings'),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                AnimatedBuilder(
-                  animation: widget.controller,
-                  builder: (context, _) {
-                    final logs = widget.controller.logs;
-                    return _SectionCard(
-                      title: 'Connection Logs (${logs.length})',
-                      subtitle: 'Useful for debugging .ovpn server issues.',
-                      trailing: IconButton(
-                        tooltip: 'Copy Logs',
-                        onPressed: logs.isEmpty
-                            ? null
-                            : () {
-                                Clipboard.setData(ClipboardData(text: logs.join('\n')));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Logs copied to clipboard')),
-                                );
-                              },
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                      ),
-                      child: Container(
-                        height: 170,
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: OneVpnColors.bgDark,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: OneVpnColors.border),
-                        ),
-                        child: logs.isEmpty
-                            ? const Center(
-                                child: Text(
-                                  'No engine logs yet.',
-                                  style: TextStyle(color: OneVpnColors.textMuted, fontSize: 12),
-                                ),
-                              )
-                            : SingleChildScrollView(
-                                reverse: true,
-                                child: Text(
-                                  logs.join('\n'),
-                                  style: const TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11,
-                                    color: OneVpnColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-    );
-  }
-}
+    final c = VpnScope.of(context);
+    final t = context.ov;
+    final s = c.settings;
 
-class _SectionCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final Widget child;
-  final Widget? trailing;
+    if (!_loaded) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
-  const _SectionCard({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-    this.trailing,
-  });
+    return ListView(
+      padding: const EdgeInsets.only(bottom: OvSpace.xxl),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        const PageHeader(title: 'Settings'),
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: OneVpnColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: OneVpnColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        // ---- connection ------------------------------------------------------
+        const SectionLabel('Connection'),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
+          child: Column(
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: OneVpnColors.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
+              OvSwitchRow(
+                title: 'Auto-connect on launch',
+                subtitle: 'Connect to your selected server when OneVPN opens.',
+                value: s.autoConnect,
+                onChanged: s.setAutoConnect,
+              ),
+              OvSwitchRow(
+                title: 'Auto-reconnect',
+                subtitle:
+                    'If the tunnel drops while the app is open, retry up to 3 times. Disconnecting yourself never retries.',
+                value: s.autoReconnect,
+                onChanged: s.setAutoReconnect,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OvSpace.gutter,
+                  OvSpace.lg,
+                  OvSpace.gutter,
+                  OvSpace.lg,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Preferred protocol',
+                        style: OvText.sans(t.text, size: 15, weight: FontWeight.w500)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Used by "Connect to fastest" and as the default server filter. '
+                      'Each server file defines its own protocol, so this does not rewrite profiles.',
+                      style: OvText.sans(t.textDim, size: 12.5),
+                    ),
+                    const SizedBox(height: OvSpace.md),
+                    OvSegmented<String>(
+                      value: s.preferredProtocol,
+                      onChanged: s.setPreferredProtocol,
+                      options: const [
+                        (value: 'AUTO', label: 'AUTO'),
+                        (value: 'UDP', label: 'UDP'),
+                        (value: 'TCP', label: 'TCP'),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              if (trailing != null) trailing!,
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 12),
+        ),
+
+        // ---- privacy & DNS ---------------------------------------------------
+        const SectionLabel('Privacy and DNS'),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
+          child: Column(
+            children: [
+              OvSwitchRow(
+                title: 'Show public IP',
+                subtitle:
+                    'Looks up your address with api.ipify.org. Turn off to make no lookup requests.',
+                value: s.showPublicIp,
+                onChanged: (v) async {
+                  await s.setShowPublicIp(v);
+                  if (v) await c.refreshPublicIp();
+                },
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OvSpace.gutter,
+                  OvSpace.lg,
+                  OvSpace.gutter,
+                  OvSpace.lg,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('DNS resolver',
+                        style: OvText.sans(t.text, size: 15, weight: FontWeight.w500)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Adds your chosen resolvers to the profile at connect time. '
+                      'This sets which DNS the tunnel is asked to use. Run a leak test '
+                      'on a site you trust to confirm the result.',
+                      style: OvText.sans(t.textDim, size: 12.5),
+                    ),
+                    const SizedBox(height: OvSpace.md),
+                    Wrap(
+                      spacing: OvSpace.sm,
+                      runSpacing: OvSpace.sm,
+                      children: [
+                        for (final o in const [
+                          ('off', 'Server default'),
+                          ('cloudflare', 'Cloudflare'),
+                          ('google', 'Google'),
+                          ('quad9', 'Quad9'),
+                          ('adguard', 'AdGuard'),
+                          ('custom', 'Custom'),
+                        ])
+                          ChoiceChip(
+                            label: Text(o.$2),
+                            selected: s.dnsPreset == o.$1,
+                            onSelected: (_) => s.setDnsPreset(o.$1),
+                            showCheckmark: false,
+                            labelStyle: OvText.mono(
+                              s.dnsPreset == o.$1 ? t.onSignal : t.text,
+                              size: 12,
+                              weight: FontWeight.w600,
+                            ),
+                            selectedColor: t.signal,
+                            backgroundColor: t.surface,
+                            side: BorderSide(
+                                color: s.dnsPreset == o.$1 ? t.signal : t.line),
+                            shape: RoundedRectangleBorder(borderRadius: OvRadius.smAll),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                      ],
+                    ),
+                    if (OvpnTuning.dnsPresets.containsKey(s.dnsPreset)) ...[
+                      const SizedBox(height: OvSpace.md),
+                      Text(
+                        OvpnTuning.dnsPresets[s.dnsPreset]!.join('  ·  '),
+                        style: OvText.mono(t.textDim, size: 12),
+                      ),
+                    ],
+                    if (s.dnsPreset == 'custom') ...[
+                      const SizedBox(height: OvSpace.md),
+                      TextField(
+                        controller: _dnsCtrl,
+                        keyboardType: TextInputType.text,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        style: OvText.mono(t.text, size: 14),
+                        onSubmitted: (_) => _applyCustomDns(c),
+                        decoration: InputDecoration(
+                          labelText: 'DNS servers (comma separated)',
+                          hintText: '1.1.1.1, 8.8.8.8',
+                          errorText: _dnsError,
+                        ),
+                      ),
+                      const SizedBox(height: OvSpace.md),
+                      OvButton(
+                        label: 'SAVE DNS',
+                        primary: false,
+                        onPressed: () => _applyCustomDns(c),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              OvNavRow(
+                icon: Icons.shield_outlined,
+                title: 'Kill switch',
+                subtitle:
+                    'Android Always-on VPN with "Block connections without VPN".',
+                onTap: c.openSystemVpnSettings,
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _InputField extends StatelessWidget {
-  final TextEditingController controller;
-  final String label;
-  final bool obscure;
-
-  const _InputField({
-    required this.controller,
-    required this.label,
-    this.obscure = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      style: const TextStyle(color: OneVpnColors.textPrimary, fontSize: 14),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: OneVpnColors.textSecondary, fontSize: 13),
-        filled: true,
-        fillColor: OneVpnColors.bgDark,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: OneVpnColors.border),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: OneVpnColors.border),
+
+        // ---- appearance ------------------------------------------------------
+        const SectionLabel('Appearance'),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
+          padding: const EdgeInsets.fromLTRB(
+            OvSpace.gutter,
+            OvSpace.lg,
+            OvSpace.gutter,
+            OvSpace.lg,
+          ),
+          child: OvSegmented<ThemeMode>(
+            value: s.themeMode,
+            onChanged: s.setThemeMode,
+            options: const [
+              (value: ThemeMode.dark, label: 'DARK'),
+              (value: ThemeMode.light, label: 'LIGHT'),
+              (value: ThemeMode.system, label: 'SYSTEM'),
+            ],
+          ),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: OneVpnColors.cyan),
+
+        // ---- about -----------------------------------------------------------
+        const SectionLabel('About'),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
+          child: Column(
+            children: [
+              OvNavRow(
+                icon: Icons.info_outline_rounded,
+                title: 'About and help',
+                subtitle: 'Version, how it works, troubleshooting',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
