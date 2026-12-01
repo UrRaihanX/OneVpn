@@ -1,0 +1,461 @@
+package com.urraihanx.onevpn.data
+
+import android.content.Context
+import android.os.SystemClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URLEncoder
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Syncs the server list from `UrRaihanX/OneVpnServer` (branch `data`), caches it
+ * on disk, downloads and sanitizes profiles, and stores user-imported profiles.
+ */
+class ServerRepository(
+    context: Context,
+    client: OkHttpClient,
+) {
+    private val appContext = context.applicationContext
+    private val http = client.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        .build()
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val serverListSerializer = ListSerializer(Server.serializer())
+
+    private val cacheFile = File(appContext.filesDir, "servers_cache.json")
+    private val importedIndex = File(appContext.filesDir, "imported_servers.json")
+    private val configDir = File(appContext.filesDir, "configs").apply { mkdirs() }
+    private val importDir = File(appContext.filesDir, "imports").apply { mkdirs() }
+
+    // ---- sync -------------------------------------------------------------
+
+    fun loadCached(): List<Server> = readList(cacheFile)
+
+    fun loadImported(): List<Server> = readList(importedIndex)
+
+    /**
+     * Fast path: servers_meta.json, then servers.json, from raw.githubusercontent.com
+     * (no API quota). Fallback: Git Trees API scan for .ovpn and .conf blobs.
+     * Never throws; failures come back as cached data plus a warning.
+     */
+    suspend fun sync(): SyncResult = withContext(Dispatchers.IO) {
+        val cached = loadCached()
+        val prevPing = cached.mapNotNull { s -> s.pingMs?.let { s.id to it } }.toMap()
+        try {
+            for (file in META_FILES) {
+                val parsed = tryMetaFile(file, prevPing)
+                if (!parsed.isNullOrEmpty()) return@withContext commit(parsed)
+            }
+            val tree = tryTreeApi(prevPing)
+            if (tree.rateLimited) {
+                return@withContext SyncResult(cached, true, "GitHub rate limit reached. Showing cached servers.")
+            }
+            if (tree.servers.isNotEmpty()) return@withContext commit(tree.servers)
+            if (tree.notFound) {
+                return@withContext SyncResult(
+                    cached, true,
+                    "Repository $OWNER/$REPO (branch $BRANCH) not found or private.",
+                )
+            }
+            SyncResult(cached, true, "No servers found in $OWNER/$REPO ($BRANCH).")
+        } catch (e: IOException) {
+            SyncResult(cached, true, "Offline or network timeout. Showing cached servers.")
+        } catch (e: Exception) {
+            SyncResult(cached, true, "Sync failed. Showing cached servers.")
+        }
+    }
+
+    private fun commit(servers: List<Server>): SyncResult {
+        val sorted = servers.sortedWith(compareBy<Server>({ it.country }, { it.name }))
+        runCatching { cacheFile.writeText(json.encodeToString(serverListSerializer, sorted)) }
+        pruneConfigCache(sorted)
+        return SyncResult(sorted, false, null)
+    }
+
+    private fun tryMetaFile(file: String, prevPing: Map<String, Int>): List<Server>? {
+        val (code, body) = get(rawUrl(file)) ?: return null
+        if (code != 200) return null
+        return runCatching { parseServers(body, prevPing) }.getOrNull()
+    }
+
+    private class TreeAttempt(
+        val servers: List<Server> = emptyList(),
+        val notFound: Boolean = false,
+        val rateLimited: Boolean = false,
+    )
+
+    private fun tryTreeApi(prevPing: Map<String, Int>): TreeAttempt {
+        val url = "https://api.github.com/repos/$OWNER/$REPO/git/trees/$BRANCH?recursive=1"
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", USER_AGENT)
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .build()
+        http.newCall(request).execute().use { resp ->
+            val code = resp.code
+            if (code == 404) return TreeAttempt(notFound = true)
+            if (code == 429 || (code == 403 && resp.header("x-ratelimit-remaining") == "0")) {
+                return TreeAttempt(rateLimited = true)
+            }
+            if (code != 200) return TreeAttempt()
+            val root = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject
+                ?: return TreeAttempt()
+            val tree = root["tree"] as? JsonArray ?: return TreeAttempt()
+            val out = ArrayList<Server>()
+            for (entry in tree) {
+                val o = entry as? JsonObject ?: continue
+                if (o.str("type") != "blob") continue
+                val path = o.str("path")
+                val server = serverFromPath(path, "0", prevPing[path]) ?: continue
+                out.add(server)
+            }
+            return TreeAttempt(servers = out)
+        }
+    }
+
+    // ---- parsing ----------------------------------------------------------
+
+    /**
+     * Schema of servers_meta.json / servers.json:
+     * `{ last_updated_unix, servers: [ { ip, port, protocol, country, country_code,
+     * flag_emoji, city, source, username, password, config_path, config_url, ... } ] }`.
+     * A bare top-level array is accepted too. Entries whose config is a `.conf`
+     * (or whose `vpn_type`/`type` says wireguard) are treated as WireGuard.
+     */
+    internal fun parseServers(body: String, prevPing: Map<String, Int>): List<Server> {
+        val root = json.parseToJsonElement(body)
+        var version = "0"
+        val list: JsonArray = when (root) {
+            is JsonObject -> {
+                version = root.str("last_updated_unix").ifEmpty { "0" }
+                root["servers"] as? JsonArray ?: JsonArray(emptyList())
+            }
+            is JsonArray -> root
+            else -> return emptyList()
+        }
+        val out = ArrayList<Server>()
+        val seen = HashSet<String>()
+        for (e in list) {
+            val o = e as? JsonObject ?: continue
+            val rawPath = configPathOf(o) ?: continue
+            val path = normalizeConfigPath(rawPath)
+            if (path.contains("..")) continue
+            val lowerPath = path.lowercase()
+            val declared = (o.str("vpn_type") + o.str("type")).lowercase()
+            val type = when {
+                declared.contains("wireguard") || lowerPath.endsWith(".conf") -> VpnType.WIREGUARD
+                lowerPath.endsWith(".ovpn") -> VpnType.OPENVPN
+                else -> continue
+            }
+            if (!seen.add(path)) continue
+
+            val ip = o.str("ip")
+            val port = (o["port"] as? JsonPrimitive)?.intOrNull ?: 0
+            val stem = path.substringAfterLast('/').substringBeforeLast('.')
+                .replace(Regex("[_\\-]+"), " ").trim()
+            val name = when {
+                ip.isEmpty() -> stem
+                port > 0 -> "$ip:$port"
+                else -> ip
+            }
+            val detected = detectCountry(path)
+            val country = o.str("country")
+            val code = o.str("country_code").uppercase()
+            val flag = o.str("flag_emoji")
+            val proto = o.str("protocol").lowercase()
+            val transport = when {
+                type == VpnType.WIREGUARD -> "UDP"
+                proto.contains("tcp") -> "TCP"
+                proto.contains("udp") -> "UDP"
+                else -> transportFromPath(path)
+            }
+            out.add(
+                Server(
+                    id = path,
+                    name = name,
+                    host = ip.ifEmpty { stem },
+                    port = port,
+                    country = country.ifEmpty { detected.name },
+                    countryCode = code.ifEmpty { detected.code },
+                    flag = flag.ifEmpty { detected.flag },
+                    city = o.str("city"),
+                    transport = transport,
+                    type = type.name,
+                    configUrl = rawUrl(path) + "?v=" + version,
+                    source = o.str("source"),
+                    username = o.str("username"),
+                    password = o.str("password"),
+                    version = version,
+                    pingMs = prevPing[path],
+                ),
+            )
+        }
+        return out
+    }
+
+    private fun serverFromPath(path: String, version: String, prevPing: Int?): Server? {
+        val lower = path.lowercase()
+        val type = when {
+            lower.endsWith(".ovpn") -> VpnType.OPENVPN
+            lower.endsWith(".conf") -> VpnType.WIREGUARD
+            else -> return null
+        }
+        val stem = path.substringAfterLast('/').substringBeforeLast('.')
+            .replace(Regex("[_\\-]+"), " ").trim()
+        val detected = detectCountry(path)
+        return Server(
+            id = path,
+            name = stem,
+            host = stem,
+            country = detected.name,
+            countryCode = detected.code,
+            flag = detected.flag,
+            transport = if (type == VpnType.WIREGUARD) "UDP" else transportFromPath(path),
+            type = type.name,
+            configUrl = rawUrl(path),
+            version = version,
+            pingMs = prevPing,
+        )
+    }
+
+    private fun configPathOf(o: JsonObject): String? {
+        for (key in listOf("config_path", "file", "filename", "path")) {
+            val v = o.str(key)
+            if (v.isNotEmpty()) return v
+        }
+        val url = o.str("config_url")
+        if (url.isNotEmpty()) {
+            val last = url.substringBefore('?').substringAfterLast('/')
+            if (last.isNotEmpty()) return last
+        }
+        return null
+    }
+
+    private fun JsonObject.str(key: String): String =
+        (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+
+    // ---- configs ----------------------------------------------------------
+
+    /** Returns the sanitized config text for [server], downloading it on first use. */
+    suspend fun fetchConfig(server: Server): String = withContext(Dispatchers.IO) {
+        if (server.imported) {
+            val f = File(importDir, safeName(server.id) + ".cfg")
+            if (!f.exists()) throw IOException("Imported profile file is missing.")
+            return@withContext f.readText()
+        }
+        val cached = File(configDir, safeName(server.id) + "_" + safeName(server.version) + ".cfg")
+        if (cached.exists() && cached.length() > 0) return@withContext cached.readText()
+
+        val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
+        if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
+        val prepared = prepare(server.vpnType, body)
+        cached.writeText(prepared)
+        prepared
+    }
+
+    private fun prepare(type: VpnType, raw: String): String = when (type) {
+        VpnType.OPENVPN -> ConfigTools.sanitizeOvpn(raw)
+        VpnType.WIREGUARD -> ConfigTools.sanitizeWireGuard(raw)
+    }
+
+    private fun pruneConfigCache(active: List<Server>) {
+        val keep = active.map { safeName(it.id) + "_" + safeName(it.version) + ".cfg" }.toSet()
+        configDir.listFiles()?.forEach { f -> if (f.name !in keep) f.delete() }
+    }
+
+    // ---- import -----------------------------------------------------------
+
+    /**
+     * Stores a user-provided .ovpn or .conf and returns the new server entry.
+     * @throws IllegalArgumentException with a user-readable message on bad input.
+     */
+    suspend fun importConfig(displayName: String, text: String): Server = withContext(Dispatchers.IO) {
+        require(text.isNotBlank()) { "The file is empty." }
+        require(text.length <= MAX_IMPORT_CHARS) { "The file is too large for a VPN profile." }
+        val type = ConfigTools.detectType(text)
+            ?: throw IllegalArgumentException("Not a valid .ovpn or WireGuard .conf file.")
+        val prepared = prepare(type, text)
+
+        val endpoint = when (type) {
+            VpnType.OPENVPN -> ConfigTools.extractRemote(prepared)
+            VpnType.WIREGUARD -> ConfigTools.extractWireGuardEndpoint(prepared)
+        }
+        val transport = when (type) {
+            VpnType.WIREGUARD -> "UDP"
+            VpnType.OPENVPN -> ConfigTools.extractProtocol(prepared, "AUTO")
+        }
+        val id = "import-" + UUID.randomUUID().toString().take(8)
+        val name = displayName.substringBeforeLast('.').ifBlank { "Imported profile" }
+        File(importDir, safeName(id) + ".cfg").writeText(prepared)
+
+        val server = Server(
+            id = id,
+            name = name,
+            host = endpoint?.first.orEmpty(),
+            port = endpoint?.second ?: 0,
+            country = "Imported",
+            countryCode = "IM",
+            flag = "📁",
+            transport = transport,
+            type = type.name,
+            source = "Imported",
+            imported = true,
+        )
+        val all = loadImported() + server
+        importedIndex.writeText(json.encodeToString(serverListSerializer, all))
+        server
+    }
+
+    suspend fun removeImported(id: String) = withContext(Dispatchers.IO) {
+        File(importDir, safeName(id) + ".cfg").delete()
+        val rest = loadImported().filterNot { it.id == id }
+        importedIndex.writeText(json.encodeToString(serverListSerializer, rest))
+    }
+
+    // ---- latency ----------------------------------------------------------
+
+    /**
+     * TCP connect time to the server endpoint. UDP and WireGuard servers rarely
+     * answer TCP on their own port, so 443 and 80 are tried as a reachability
+     * fallback and Smart Fastest does not exclude them.
+     */
+    suspend fun ping(server: Server): Int? = withContext(Dispatchers.IO) {
+        var host = server.host
+        var port = server.port
+        if (host.isBlank() || port <= 0) {
+            val endpoint = runCatching {
+                val cfg = fetchConfig(server)
+                when (server.vpnType) {
+                    VpnType.OPENVPN -> ConfigTools.extractRemote(cfg)
+                    VpnType.WIREGUARD -> ConfigTools.extractWireGuardEndpoint(cfg)
+                }
+            }.getOrNull() ?: return@withContext null
+            host = endpoint.first
+            port = endpoint.second
+        }
+        tcpProbe(host, port, 3000)?.let { return@withContext it }
+        if (server.transport != "TCP") {
+            for (fallback in intArrayOf(443, 80)) {
+                if (fallback == port) continue
+                tcpProbe(host, fallback, 1500)?.let { return@withContext it }
+            }
+        }
+        null
+    }
+
+    private fun tcpProbe(host: String, port: Int, timeoutMs: Int): Int? = try {
+        Socket().use { s ->
+            val start = SystemClock.elapsedRealtime()
+            s.connect(InetSocketAddress(host, port), timeoutMs)
+            (SystemClock.elapsedRealtime() - start).toInt()
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    // ---- helpers ----------------------------------------------------------
+
+    private fun get(url: String): Pair<Int, String>? {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        return http.newCall(request).execute().use { resp ->
+            resp.code to resp.body?.string().orEmpty()
+        }
+    }
+
+    private fun readList(file: File): List<Server> {
+        if (!file.exists()) return emptyList()
+        return runCatching { json.decodeFromString(serverListSerializer, file.readText()) }
+            .getOrDefault(emptyList())
+    }
+
+    private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    companion object {
+        const val OWNER = "UrRaihanX"
+        const val REPO = "OneVpnServer"
+        const val BRANCH = "data"
+        private const val USER_AGENT = "OneVPN-Android/2.0"
+        private const val MAX_IMPORT_CHARS = 512 * 1024
+        private val META_FILES = listOf("servers_meta.json", "servers.json")
+
+        fun rawUrl(path: String): String {
+            val encoded = path.split('/').joinToString("/") {
+                URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+            }
+            return "https://raw.githubusercontent.com/$OWNER/$REPO/$BRANCH/$encoded"
+        }
+
+        fun normalizeConfigPath(raw: String): String {
+            var p = raw.trim()
+            while (p.startsWith("/")) p = p.substring(1)
+            if (!p.contains('/')) p = "configs/$p"
+            return p
+        }
+
+        fun transportFromPath(path: String): String {
+            val lower = path.lowercase()
+            return when {
+                lower.contains("tcp") -> "TCP"
+                lower.contains("udp") -> "UDP"
+                else -> "AUTO"
+            }
+        }
+
+        private data class Country(val code: String, val name: String, val flag: String, val keys: List<String>)
+
+        private val countries = listOf(
+            Country("US", "United States", "🇺🇸", listOf("us", "usa", "united states", "america", "newyork", "dallas", "miami", "losangeles", "chicago")),
+            Country("SG", "Singapore", "🇸🇬", listOf("sg", "singapore")),
+            Country("JP", "Japan", "🇯🇵", listOf("jp", "japan", "tokyo", "osaka")),
+            Country("GB", "United Kingdom", "🇬🇧", listOf("uk", "gb", "britain", "england", "london")),
+            Country("DE", "Germany", "🇩🇪", listOf("de", "germany", "frankfurt", "berlin", "munich")),
+            Country("NL", "Netherlands", "🇳🇱", listOf("nl", "netherlands", "holland", "amsterdam")),
+            Country("FR", "France", "🇫🇷", listOf("fr", "france", "paris")),
+            Country("CA", "Canada", "🇨🇦", listOf("ca", "canada", "toronto", "montreal", "vancouver")),
+            Country("AU", "Australia", "🇦🇺", listOf("au", "australia", "sydney", "melbourne")),
+            Country("IN", "India", "🇮🇳", listOf("in", "india", "mumbai", "bangalore", "delhi")),
+            Country("BD", "Bangladesh", "🇧🇩", listOf("bd", "bangladesh", "dhaka")),
+            Country("KR", "South Korea", "🇰🇷", listOf("kr", "korea", "seoul")),
+            Country("HK", "Hong Kong", "🇭🇰", listOf("hk", "hongkong", "hong kong")),
+            Country("TW", "Taiwan", "🇹🇼", listOf("tw", "taiwan", "taipei")),
+            Country("CH", "Switzerland", "🇨🇭", listOf("ch", "switzerland", "zurich")),
+            Country("SE", "Sweden", "🇸🇪", listOf("se", "sweden", "stockholm")),
+            Country("RU", "Russia", "🇷🇺", listOf("ru", "russia", "moscow")),
+            Country("TR", "Turkey", "🇹🇷", listOf("tr", "turkey", "istanbul")),
+        )
+
+        private val unknown = Country("UN", "Global Server", "🌐", emptyList())
+
+        /** Guesses a country from the file path when the JSON carries none. */
+        private fun detectCountry(path: String): Country {
+            val lower = path.lowercase()
+            val tokens = lower.replace(Regex("[^a-z0-9]+"), " ").trim().split(' ').filter { it.isNotEmpty() }.toSet()
+            for (c in countries) {
+                for (k in c.keys) {
+                    if (k.length <= 2) {
+                        if (k in tokens) return c
+                    } else if (lower.contains(k)) {
+                        return c
+                    }
+                }
+            }
+            return unknown
+        }
+    }
+}

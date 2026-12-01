@@ -1,0 +1,136 @@
+package com.urraihanx.onevpn.vpn
+
+import android.content.Context
+import com.urraihanx.onevpn.data.Server
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.ByteArrayInputStream
+
+/**
+ * WireGuard backend using the official userspace [GoBackend]. The backend's own
+ * VpnService carries the tunnel; the foreground notification comes from
+ * [StatusService], which the controller starts for WireGuard sessions.
+ */
+class WireGuardEngine(
+    context: Context,
+    private val scope: CoroutineScope,
+) : VpnEngine {
+
+    private val backend = GoBackend(context.applicationContext)
+
+    private val tunnel = object : Tunnel {
+        override fun getName(): String = TUNNEL_NAME
+
+        // State is tracked through setState() results and polling.
+        override fun onStateChange(newState: Tunnel.State) = Unit
+    }
+
+    private val _events = MutableSharedFlow<EngineEvent>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val events: SharedFlow<EngineEvent> = _events.asSharedFlow()
+
+    /** Serializes start and stop so a stop never races a tunnel that is still coming up. */
+    private val lock = Mutex()
+
+    @Volatile private var running = false
+    @Volatile private var stopRequested = false
+    private var statsJob: Job? = null
+
+    override fun start(server: Server, config: String, username: String, password: String) {
+        // Validate synchronously so a bad profile reports through the caller.
+        val parsed: Config = try {
+            Config.parse(ByteArrayInputStream(config.toByteArray(Charsets.UTF_8)))
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Could not read the WireGuard configuration: ${e.message}")
+        }
+        stopRequested = false
+        scope.launch(Dispatchers.IO) {
+            lock.withLock {
+                try {
+                    _events.tryEmit(EngineEvent.StageChanged(Stage.CONNECTING, "Opening WireGuard tunnel"))
+                    backend.setState(tunnel, Tunnel.State.UP, parsed)
+                    if (stopRequested) {
+                        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                        return@withLock
+                    }
+                    running = true
+                    _events.tryEmit(EngineEvent.StageChanged(Stage.CONNECTED, "Traffic is going through the tunnel"))
+                    startStats()
+                } catch (e: Exception) {
+                    running = false
+                    val text = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    _events.tryEmit(EngineEvent.Failure("WireGuard failed: $text", ErrorKind.OTHER))
+                    _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                }
+            }
+        }
+    }
+
+    override fun stop() {
+        stopRequested = true
+        _events.tryEmit(EngineEvent.StageChanged(Stage.DISCONNECTING, "Closing tunnel"))
+        scope.launch(Dispatchers.IO) {
+            lock.withLock {
+                statsJob?.cancel()
+                statsJob = null
+                runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                running = false
+                _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+            }
+        }
+    }
+
+    /** Polls byte counters once a second and notices a tunnel that went down by itself. */
+    private fun startStats() {
+        statsJob?.cancel()
+        statsJob = scope.launch(Dispatchers.IO) {
+            var prevIn = 0L
+            var prevOut = 0L
+            while (isActive && running) {
+                delay(1000)
+                try {
+                    val stats = backend.getStatistics(tunnel)
+                    val rx = stats.totalRx()
+                    val tx = stats.totalTx()
+                    _events.tryEmit(
+                        EngineEvent.Traffic(
+                            totalIn = rx,
+                            totalOut = tx,
+                            speedIn = (rx - prevIn).coerceAtLeast(0),
+                            speedOut = (tx - prevOut).coerceAtLeast(0),
+                        ),
+                    )
+                    prevIn = rx
+                    prevOut = tx
+                    if (!stopRequested && backend.getState(tunnel) == Tunnel.State.DOWN) {
+                        running = false
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
+                        return@launch
+                    }
+                } catch (e: Exception) {
+                    // Transient backend error; the next tick retries.
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val TUNNEL_NAME = "onevpn"
+    }
+}
