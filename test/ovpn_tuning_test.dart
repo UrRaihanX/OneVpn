@@ -37,6 +37,10 @@ void main() {
       expect(OvpnTuning.applyDns(cfg, const []), cfg);
     });
 
+    test('adguard preset exists', () {
+      expect(OvpnTuning.dnsPresets['adguard'], ['94.140.14.14', '94.140.15.15']);
+    });
+
     test('presets are valid IPs', () {
       for (final servers in OvpnTuning.dnsPresets.values) {
         expect(OvpnTuning.isValidDnsList(servers.join(',')), isTrue);

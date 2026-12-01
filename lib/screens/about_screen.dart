@@ -16,13 +16,13 @@ class AboutScreen extends StatelessWidget {
     ),
     (
       q: 'No servers in the list',
-      a: 'OneVPN reads .ovpn files from the GitHub repository set in Settings. '
-          'Check the owner, repository and branch, then pull down on the Servers tab to sync.',
+      a: 'OneVPN reads .ovpn files from its built-in GitHub server repository. '
+          'Check your internet connection, then pull down on the Servers tab to sync.',
     ),
     (
       q: 'Login rejected',
-      a: 'The server wants a username and password. Add them under Settings, '
-          'Server source. Public servers use vpn / vpn automatically.',
+      a: 'The server rejected the login. Public servers use vpn / vpn automatically. '
+          'Pick another server and try again.',
     ),
     (
       q: 'Is my traffic really protected?',
