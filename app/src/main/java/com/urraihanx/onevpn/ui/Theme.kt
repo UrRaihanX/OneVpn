@@ -1,9 +1,14 @@
 package com.urraihanx.onevpn.ui
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -11,21 +16,114 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.urraihanx.onevpn.R
+import com.urraihanx.onevpn.data.ThemeMode
 
-/** Dark navy and cyan palette, matching the shield-globe logo. */
+/** Every color the UI uses. Swapped at runtime by Appearance settings. */
+data class Palette(
+    val isDark: Boolean,
+    val bg: Color,
+    val surface: Color,
+    val raised: Color,
+    val line: Color,
+    val text: Color,
+    val dim: Color,
+    val faint: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val emerald: Color,
+    val amber: Color,
+    val alert: Color,
+)
+
+class AccentOption(val key: String, val label: String, val onDark: Color, val onLight: Color)
+
+val accentOptions = listOf(
+    AccentOption("cyan", "Cyan", Color(0xFF22D3EE), Color(0xFF0891B2)),
+    AccentOption("blue", "Blue", Color(0xFF60A5FA), Color(0xFF2563EB)),
+    AccentOption("violet", "Violet", Color(0xFFA78BFA), Color(0xFF7C3AED)),
+    AccentOption("pink", "Pink", Color(0xFFF472B6), Color(0xFFDB2777)),
+    AccentOption("amber", "Amber", Color(0xFFFBBF24), Color(0xFFD97706)),
+    AccentOption("lime", "Lime", Color(0xFFB8F04A), Color(0xFF65A30D)),
+)
+
+fun accentFor(key: String): AccentOption = accentOptions.firstOrNull { it.key == key } ?: accentOptions.first()
+
+private fun navy(accent: Color) = Palette(
+    isDark = true,
+    bg = Color(0xFF060B18),
+    surface = Color(0xFF0C1424),
+    raised = Color(0xFF131D36),
+    line = Color(0xFF22304F),
+    text = Color(0xFFE8F0FF),
+    dim = Color(0xFF93A4C8),
+    faint = Color(0xFF6C7EA3),
+    accent = accent,
+    onAccent = Color(0xFF04101C),
+    emerald = Color(0xFF34D399),
+    amber = Color(0xFFFBBF24),
+    alert = Color(0xFFFB7185),
+)
+
+private fun amoled(accent: Color) = navy(accent).copy(
+    bg = Color(0xFF000000),
+    surface = Color(0xFF0B0B0D),
+    raised = Color(0xFF16161A),
+    line = Color(0xFF26262C),
+    dim = Color(0xFFA0A0AA),
+    faint = Color(0xFF70707A),
+)
+
+private fun light(accent: Color) = Palette(
+    isDark = false,
+    bg = Color(0xFFF3F6FC),
+    surface = Color(0xFFFFFFFF),
+    raised = Color(0xFFE9EFFA),
+    line = Color(0xFFD3DCEE),
+    text = Color(0xFF0B1426),
+    dim = Color(0xFF445271),
+    faint = Color(0xFF6F7E9E),
+    accent = accent,
+    onAccent = Color(0xFFFFFFFF),
+    emerald = Color(0xFF059669),
+    amber = Color(0xFFB45309),
+    alert = Color(0xFFE11D48),
+)
+
+fun isDarkTheme(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {
+    ThemeMode.SYSTEM -> systemDark
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK, ThemeMode.AMOLED -> true
+}
+
+fun paletteFor(mode: ThemeMode, accentKey: String, systemDark: Boolean): Palette {
+    val a = accentFor(accentKey)
+    return when {
+        mode == ThemeMode.AMOLED -> amoled(a.onDark)
+        isDarkTheme(mode, systemDark) -> navy(a.onDark)
+        else -> light(a.onLight)
+    }
+}
+
+val LocalPalette = staticCompositionLocalOf { navy(accentOptions.first().onDark) }
+
+/** When false, the connect dial and graph render still frames (no infinite animations). */
+val LocalAnimations = staticCompositionLocalOf { true }
+
+/** Reads the active palette. `Ov.accent`, `Ov.text` and so on, inside composables only. */
 object Ov {
-    val bg = Color(0xFF060B18)
-    val surface = Color(0xFF0C1424)
-    val raised = Color(0xFF131D36)
-    val line = Color(0xFF22304F)
-    val text = Color(0xFFE8F0FF)
-    val dim = Color(0xFF93A4C8)
-    val faint = Color(0xFF6C7EA3)
-    val cyan = Color(0xFF22D3EE)
-    val emerald = Color(0xFF34D399)
-    val amber = Color(0xFFFBBF24)
-    val alert = Color(0xFFFB7185)
-    val onAccent = Color(0xFF04101C)
+    val isDark: Boolean @Composable @ReadOnlyComposable get() = LocalPalette.current.isDark
+    val bg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.bg
+    val surface: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.surface
+    val raised: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.raised
+    val line: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.line
+    val text: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.text
+    val dim: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.dim
+    val faint: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.faint
+    val accent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent
+    val onAccent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.onAccent
+    val emerald: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.emerald
+    val amber: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.amber
+    val alert: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.alert
 }
 
 val Mono = FontFamily(
@@ -34,22 +132,25 @@ val Mono = FontFamily(
     Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
-private val scheme = darkColorScheme(
-    primary = Ov.cyan,
-    onPrimary = Ov.onAccent,
-    secondary = Ov.emerald,
-    onSecondary = Ov.onAccent,
-    tertiary = Ov.amber,
-    background = Ov.bg,
-    onBackground = Ov.text,
-    surface = Ov.surface,
-    onSurface = Ov.text,
-    surfaceVariant = Ov.raised,
-    onSurfaceVariant = Ov.dim,
-    outline = Ov.line,
-    error = Ov.alert,
-    onError = Ov.onAccent,
-)
+private fun schemeOf(p: Palette): ColorScheme {
+    val base = if (p.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = p.accent,
+        onPrimary = p.onAccent,
+        secondary = p.emerald,
+        onSecondary = p.onAccent,
+        tertiary = p.amber,
+        background = p.bg,
+        onBackground = p.text,
+        surface = p.surface,
+        onSurface = p.text,
+        surfaceVariant = p.raised,
+        onSurfaceVariant = p.dim,
+        outline = p.line,
+        error = p.alert,
+        onError = p.onAccent,
+    )
+}
 
 private val typography = Typography(
     headlineMedium = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = 1.5.sp),
@@ -64,7 +165,15 @@ private val typography = Typography(
 )
 
 @Composable
-fun OneVpnTheme(content: @Composable () -> Unit) {
-    // Dark only: the brand is navy and cyan.
-    MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+fun OneVpnTheme(
+    palette: Palette,
+    animations: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalPalette provides palette,
+        LocalAnimations provides animations,
+    ) {
+        MaterialTheme(colorScheme = schemeOf(palette), typography = typography, content = content)
+    }
 }

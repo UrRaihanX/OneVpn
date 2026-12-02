@@ -1,5 +1,6 @@
 package com.urraihanx.onevpn.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -11,7 +12,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -23,16 +26,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.urraihanx.onevpn.data.Prefs
+import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.vpn.VpnUiState
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
-    SERVERS("Servers", Icons.Filled.Place),
+    LOCATIONS("Locations", Icons.Filled.Place),
+    ACTIVITY("Activity", Icons.Filled.Timeline),
     SETTINGS("Settings", Icons.Filled.Settings),
 }
 
@@ -40,16 +47,27 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 fun AppRoot(
     vpn: VpnUiState,
     list: ListState,
+    prefs: Prefs,
+    history: List<SessionRecord>,
     vm: MainViewModel,
     onImport: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.HUB) }
     val snackbar = remember { SnackbarHostState() }
 
     LaunchedEffect(list.message) {
         val msg = list.message ?: return@LaunchedEffect
         snackbar.showSnackbar(msg)
         vm.consumeMessage()
+    }
+
+    // Back steps out of a settings sub page, then out of any non-home tab.
+    BackHandler(enabled = tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB) {
+        settingsPage = SettingsPage.HUB
+    }
+    BackHandler(enabled = tab != Tab.HOME.ordinal && !(tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB)) {
+        tab = Tab.HOME.ordinal
     }
 
     Scaffold(
@@ -60,13 +78,16 @@ fun AppRoot(
                 Tab.entries.forEachIndexed { index, t ->
                     NavigationBarItem(
                         selected = tab == index,
-                        onClick = { tab = index },
+                        onClick = {
+                            if (index == Tab.SETTINGS.ordinal && tab == index) settingsPage = SettingsPage.HUB
+                            tab = index
+                        },
                         icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label, style = androidx.compose.material3.MaterialTheme.typography.labelSmall) },
+                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Ov.cyan,
-                            selectedTextColor = Ov.cyan,
-                            indicatorColor = Ov.cyan.copy(alpha = 0.16f),
+                            selectedIconColor = Ov.accent,
+                            selectedTextColor = Ov.accent,
+                            indicatorColor = Ov.accent.copy(alpha = 0.16f),
                             unselectedIconColor = Ov.faint,
                             unselectedTextColor = Ov.faint,
                         ),
@@ -84,9 +105,17 @@ fun AppRoot(
                 .padding(padding),
         ) { current ->
             when (Tab.entries[current]) {
-                Tab.HOME -> HomeScreen(vpn, list, vm, onOpenServers = { tab = Tab.SERVERS.ordinal })
-                Tab.SERVERS -> ServersScreen(vpn, list, vm, onConnected = { tab = Tab.HOME.ordinal })
-                Tab.SETTINGS -> SettingsScreen(list, vm, onImport)
+                Tab.HOME -> HomeScreen(vpn, list, prefs, vm, onOpenServers = { tab = Tab.LOCATIONS.ordinal })
+                Tab.LOCATIONS -> LocationsScreen(vpn, list, prefs, vm, onConnected = { tab = Tab.HOME.ordinal })
+                Tab.ACTIVITY -> ActivityScreen(vpn, history, vm)
+                Tab.SETTINGS -> SettingsScreen(
+                    page = settingsPage,
+                    onPage = { settingsPage = it },
+                    prefs = prefs,
+                    list = list,
+                    vm = vm,
+                    onImport = onImport,
+                )
             }
         }
     }

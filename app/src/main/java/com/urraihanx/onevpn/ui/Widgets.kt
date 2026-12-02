@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -33,9 +36,31 @@ import androidx.compose.ui.unit.dp
 import com.urraihanx.onevpn.vpn.Stage
 import kotlin.math.max
 
+/** A looping float that costs nothing when animations are switched off. */
+@Composable
+private fun loop(
+    enabled: Boolean,
+    from: Float,
+    to: Float,
+    millis: Int,
+    easing: Easing,
+    mode: RepeatMode,
+    label: String,
+): Float {
+    if (!enabled) return from
+    val transition = rememberInfiniteTransition(label = label)
+    val value by transition.animateFloat(
+        initialValue = from,
+        targetValue = to,
+        animationSpec = infiniteRepeatable(tween(millis, easing = easing), mode),
+        label = label,
+    )
+    return value
+}
+
 /**
- * The 1-tap connect button. Idle: calm cyan ring. Connecting: three glowing rings
- * pulse outward. Connected: solid emerald ring with a soft halo. Pure Canvas, no assets.
+ * The 1-tap connect button. Idle: calm ring. Connecting: three glowing rings pulse
+ * outward. Connected: solid emerald ring with a soft halo. Pure Canvas, no assets.
  */
 @Composable
 fun ConnectDial(
@@ -44,17 +69,19 @@ fun ConnectDial(
     modifier: Modifier = Modifier,
     size: Dp = 250.dp,
 ) {
+    val p = LocalPalette.current
+    val animate = LocalAnimations.current
     val connected = stage == Stage.CONNECTED
     val busy = stage != Stage.IDLE && !connected
 
-    val accent by animateColorAsState(
+    val ring by animateColorAsState(
         targetValue = when {
-            connected -> Ov.emerald
-            busy -> Ov.cyan
-            else -> Ov.dim
+            connected -> p.emerald
+            busy -> p.accent
+            else -> p.dim
         },
         animationSpec = tween(600),
-        label = "accent",
+        label = "ring",
     )
     val halo by animateFloatAsState(
         targetValue = if (connected) 1f else 0f,
@@ -67,25 +94,9 @@ fun ConnectDial(
         label = "pulseOn",
     )
 
-    val transition = rememberInfiniteTransition(label = "dial")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-        label = "phase",
-    )
-    val spin by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
-        label = "spin",
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "breathe",
-    )
+    val phase = loop(animate && busy, 0f, 1f, 2400, LinearEasing, RepeatMode.Restart, "phase")
+    val spin = loop(animate && busy, 0f, 360f, 1800, LinearEasing, RepeatMode.Restart, "spin")
+    val breathe = loop(animate && connected, 1f, 0.85f, 2200, FastOutSlowInEasing, RepeatMode.Reverse, "breathe")
 
     Box(
         modifier = modifier
@@ -102,11 +113,10 @@ fun ConnectDial(
             val half = this.size.minDimension / 2f
             val core = half * 0.52f
 
-            // Soft halo behind the core (connected).
             if (halo > 0f) {
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Ov.emerald.copy(alpha = 0.34f * halo * breathe), Color.Transparent),
+                        colors = listOf(p.emerald.copy(alpha = 0.34f * halo * breathe), Color.Transparent),
                         center = c,
                         radius = half,
                     ),
@@ -115,20 +125,19 @@ fun ConnectDial(
                 )
             }
 
-            // Pulsing rings (connecting).
             if (pulseOn > 0f) {
                 for (i in 0 until 3) {
                     val t = (phase + i / 3f) % 1f
                     val r = core + (half - core) * t
                     val alpha = (1f - t) * 0.65f * pulseOn
                     drawCircle(
-                        color = Ov.cyan.copy(alpha = alpha * 0.35f),
+                        color = p.accent.copy(alpha = alpha * 0.35f),
                         radius = r,
                         center = c,
                         style = Stroke(width = 10.dp.toPx() * (1f - t) + 2.dp.toPx()),
                     )
                     drawCircle(
-                        color = Ov.cyan.copy(alpha = alpha),
+                        color = p.accent.copy(alpha = alpha),
                         radius = r,
                         center = c,
                         style = Stroke(width = 2.dp.toPx()),
@@ -136,50 +145,39 @@ fun ConnectDial(
                 }
             }
 
-            // Core disc and ring.
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Ov.raised, Ov.surface),
+                    colors = listOf(p.raised, p.surface),
                     center = c,
                     radius = core,
                 ),
                 radius = core,
                 center = c,
             )
-            drawCircle(
-                color = accent,
-                radius = core,
-                center = c,
-                style = Stroke(width = 3.dp.toPx()),
-            )
+            drawCircle(color = ring, radius = core, center = c, style = Stroke(width = 3.dp.toPx()))
 
-            // Sweeping arc while connecting.
             if (pulseOn > 0f) {
+                val arcR = core + 8.dp.toPx()
                 drawArc(
                     brush = Brush.sweepGradient(
-                        colors = listOf(Color.Transparent, Ov.cyan.copy(alpha = pulseOn)),
+                        colors = listOf(Color.Transparent, p.accent.copy(alpha = pulseOn)),
                         center = c,
                     ),
                     startAngle = spin,
                     sweepAngle = 110f,
                     useCenter = false,
-                    topLeft = Offset(c.x - core - 8.dp.toPx(), c.y - core - 8.dp.toPx()),
-                    size = Size((core + 8.dp.toPx()) * 2, (core + 8.dp.toPx()) * 2),
+                    topLeft = Offset(c.x - arcR, c.y - arcR),
+                    size = Size(arcR * 2, arcR * 2),
                     style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
 
-            drawShield(c, core * 0.78f, accent, connected)
+            drawShield(c, core * 0.78f, ring, connected)
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShield(
-    center: Offset,
-    r: Float,
-    color: Color,
-    check: Boolean,
-) {
+private fun DrawScope.drawShield(center: Offset, r: Float, color: Color, check: Boolean) {
     val w = r * 1.5f
     val h = r * 1.85f
     val left = center.x - w / 2
@@ -204,7 +202,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShield(
         }
         drawPath(tick, color = color, style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     } else {
-        // Globe meridians inside the shield.
         val cx = center.x
         val cy = center.y + h * 0.04f
         val gr = w * 0.27f
@@ -221,7 +218,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawShield(
 }
 
 /**
- * Smooth download (cyan) and upload (emerald) sparkline. Both series share one
+ * Smooth download (accent) and upload (emerald) sparkline. Both series share one
  * vertical scale that eases toward the current peak, so the graph never jumps.
  */
 @Composable
@@ -230,6 +227,7 @@ fun SpeedGraph(
     upload: List<Long>,
     modifier: Modifier = Modifier,
 ) {
+    val p = LocalPalette.current
     val peak = max(1L, max(download.maxOrNull() ?: 0L, upload.maxOrNull() ?: 0L)).toFloat()
     val scale by animateFloatAsState(
         targetValue = peak * 1.15f,
@@ -238,21 +236,17 @@ fun SpeedGraph(
     )
 
     Canvas(modifier) {
-        val gridColor = Ov.line.copy(alpha = 0.55f)
+        val grid = p.line.copy(alpha = 0.55f)
         for (i in 1..3) {
             val y = size.height * i / 4f
-            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
         }
-        drawSeries(upload, scale, Ov.emerald)
-        drawSeries(download, scale, Ov.cyan)
+        drawSeries(upload, scale, p.emerald)
+        drawSeries(download, scale, p.accent)
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeries(
-    data: List<Long>,
-    scale: Float,
-    color: Color,
-) {
+private fun DrawScope.drawSeries(data: List<Long>, scale: Float, color: Color) {
     if (data.size < 2) return
     val n = data.size
     val stepX = size.width / (SAMPLES - 1).toFloat()
@@ -283,6 +277,38 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeries(
     )
     drawPath(line, color = color, style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     drawCircle(color, radius = 3.5.dp.toPx(), center = Offset(x(n - 1), y(data[n - 1])))
+}
+
+/** Four-bar signal indicator driven by latency. Null means not measured yet. */
+@Composable
+fun SignalBars(pingMs: Int?, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val level = when {
+        pingMs == null -> 0
+        pingMs < 100 -> 4
+        pingMs < 200 -> 3
+        pingMs < 400 -> 2
+        else -> 1
+    }
+    val lit = when {
+        pingMs == null -> p.faint
+        pingMs < 150 -> p.emerald
+        pingMs < 400 -> p.amber
+        else -> p.alert
+    }
+    Canvas(modifier.size(width = 22.dp, height = 18.dp)) {
+        val barW = 4.dp.toPx()
+        val gap = (size.width - barW * 4) / 3f
+        for (i in 0 until 4) {
+            val h = size.height * (0.35f + 0.65f * (i / 3f))
+            drawRoundRect(
+                color = if (i < level) lit else p.line,
+                topLeft = Offset(i * (barW + gap), size.height - h),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(1.5.dp.toPx()),
+            )
+        }
+    }
 }
 
 private const val SAMPLES = 60

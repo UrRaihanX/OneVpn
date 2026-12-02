@@ -44,5 +44,3 @@ data class SyncResult(
     val fromCache: Boolean,
     val warning: String?,
 )
-
-enum class ProtocolFilter { ALL, FASTEST, OPENVPN, WIREGUARD }

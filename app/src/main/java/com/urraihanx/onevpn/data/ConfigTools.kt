@@ -93,21 +93,6 @@ object ConfigTools {
         return cfg
     }
 
-    /** Appends `dhcp-option DNS x` for resolvers the profile does not already declare. */
-    fun applyDns(config: String, servers: List<String>): String {
-        if (servers.isEmpty()) return config
-        val existing = Regex(
-            """^\s*dhcp-option\s+DNS6?\s+(\S+)""",
-            setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE),
-        ).findAll(config).map { it.groupValues[1] }.toSet()
-        val sb = StringBuilder(config.trimEnd()).append('\n')
-        for (s in servers) {
-            if (s in existing) continue
-            sb.append("dhcp-option DNS ").append(s).append('\n')
-        }
-        return sb.toString()
-    }
-
     // ---- WireGuard --------------------------------------------------------
 
     /**
@@ -125,6 +110,61 @@ object ConfigTools {
         }
         require(lower.contains("privatekey")) { "Invalid WireGuard config: missing PrivateKey." }
         return cfg
+    }
+
+    /**
+     * Rewrites the [Interface] section of a WireGuard config: sets `DNS`, and
+     * `IncludedApplications` (mode ONLY) or `ExcludedApplications` (mode BYPASS).
+     * Keys are only replaced when there is something to set, so a config's own
+     * DNS and app rules survive when the user has these features off.
+     */
+    fun applyWireGuardOptions(conf: String, dns: List<String>, mode: SplitMode, apps: Set<String>): String {
+        val splitOn = mode != SplitMode.OFF && apps.isNotEmpty()
+        if (dns.isEmpty() && !splitOn) return conf
+
+        val inserts = ArrayList<String>()
+        if (dns.isNotEmpty()) inserts.add("DNS = " + dns.joinToString(", "))
+        if (splitOn) {
+            val key = if (mode == SplitMode.ONLY) "IncludedApplications" else "ExcludedApplications"
+            inserts.add("$key = " + apps.sorted().joinToString(", "))
+        }
+
+        val out = ArrayList<String>()
+        var inInterface = false
+        var inserted = false
+        for (line in conf.replace("\r\n", "\n").split('\n')) {
+            val t = line.trim()
+            if (t.startsWith("[") && t.endsWith("]")) {
+                inInterface = t.equals("[Interface]", ignoreCase = true)
+                out.add(line)
+                if (inInterface && !inserted) {
+                    out.addAll(inserts)
+                    inserted = true
+                }
+                continue
+            }
+            if (inInterface) {
+                val key = t.substringBefore('=').trim().lowercase()
+                val drop = (dns.isNotEmpty() && key == "dns") ||
+                    (splitOn && (key == "includedapplications" || key == "excludedapplications"))
+                if (drop) continue
+            }
+            out.add(line)
+        }
+        require(inserted) { "Invalid WireGuard config: missing [Interface]." }
+        return out.joinToString("\n")
+    }
+
+    /** True for a literal IPv4 or IPv6 address. Hostnames are not accepted (no DoH or DoT here). */
+    fun isValidDns(value: String): Boolean {
+        val v = value.trim()
+        if (v.isEmpty()) return false
+        val octet = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)"
+        if (Regex("^$octet(\\.$octet){3}$").matches(v)) return v != "0.0.0.0"
+        if (v.length <= 39 && v.count { it == ':' } in 2..7 && Regex("^[0-9a-fA-F:]+$").matches(v)) {
+            return !v.contains(":::")
+        }
+        return false
     }
 
     /** host to port from the first `Endpoint = host:port` line. */

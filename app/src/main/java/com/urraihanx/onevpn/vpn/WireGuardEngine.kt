@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.vpn
 
 import android.content.Context
+import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Server
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
@@ -51,10 +52,11 @@ class WireGuardEngine(
     @Volatile private var stopRequested = false
     private var statsJob: Job? = null
 
-    override fun start(server: Server, config: String, username: String, password: String) {
+    override fun start(server: Server, config: String, username: String, password: String, options: TunnelOptions) {
         // Validate synchronously so a bad profile reports through the caller.
         val parsed: Config = try {
-            Config.parse(ByteArrayInputStream(config.toByteArray(Charsets.UTF_8)))
+            val text = ConfigTools.applyWireGuardOptions(config, options.dns, options.splitMode, options.splitApps)
+            Config.parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         } catch (e: Exception) {
             throw IllegalArgumentException("Could not read the WireGuard configuration: ${e.message}")
         }

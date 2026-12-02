@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import com.urraihanx.onevpn.data.ConfigTools
+import com.urraihanx.onevpn.data.HistoryStore
 import com.urraihanx.onevpn.data.Server
+import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.data.ServerRepository
 import com.urraihanx.onevpn.data.Settings
 import com.urraihanx.onevpn.data.VpnType
@@ -51,6 +53,7 @@ class VpnController(
     private val app: Context,
     private val repo: ServerRepository,
     private val settings: Settings,
+    private val history: HistoryStore,
     private val scope: CoroutineScope,
 ) {
     private val openVpn = OpenVpnEngine(app)
@@ -113,6 +116,13 @@ class VpnController(
         engine.stop()
     }
 
+    /** Drops the current tunnel and connects again, so changed settings (DNS, split tunneling) apply. */
+    fun reconnect() {
+        val server = _state.value.server ?: return
+        connectJob?.cancel()
+        connectJob = scope.launch { doConnect(server, isAutoRetry = false) }
+    }
+
     fun dismissError() {
         _state.update { it.copy(error = null, errorKind = ErrorKind.NONE) }
     }
@@ -141,7 +151,7 @@ class VpnController(
             }
             userStopped = false
             if (!isAutoRetry) autoRetries = 0
-            settings.selectedId = server.id
+            settings.update { it.copy(selectedId = server.id) }
             _state.update {
                 VpnUiState(stage = Stage.PREPARING, detail = "Preparing profile", server = server)
             }
@@ -157,11 +167,7 @@ class VpnController(
                 _state.update { it.reset(keepError = true) }
                 return@withLock
             }
-            val config = if (server.vpnType == VpnType.OPENVPN) {
-                ConfigTools.applyDns(raw, settings.dnsServers())
-            } else {
-                raw
-            }
+            val config = raw
 
             val permission = VpnService.prepare(app)
             if (permission != null) {
@@ -192,7 +198,15 @@ class VpnController(
 
         val (user, pass) = credentialsFor(server, config)
         try {
-            engine.start(server, config, user, pass)
+            val prefs = settings.prefs.value
+            engine.start(
+                server, config, user, pass,
+                TunnelOptions(
+                    dns = prefs.dnsServers(),
+                    splitMode = prefs.splitMode,
+                    splitApps = prefs.splitApps,
+                ),
+            )
         } catch (e: Exception) {
             cancelTimeout()
             active = null
@@ -253,9 +267,24 @@ class VpnController(
                 cancelTimeout()
                 val wasConnected = prev.stage == Stage.CONNECTED
                 val lasted = if (connectedAt > 0) System.currentTimeMillis() - connectedAt else 0L
+                val startedAt = connectedAt
                 connectedAt = 0L
                 if (lasted >= STABLE_SESSION_MS) autoRetries = 0
                 val server = prev.server
+                if (wasConnected && server != null && lasted >= MIN_RECORDED_MS) {
+                    history.add(
+                        SessionRecord(
+                            serverName = server.name,
+                            country = server.country,
+                            flag = server.flag,
+                            type = server.type,
+                            startedAtMs = startedAt,
+                            durationSec = lasted / 1000,
+                            bytesIn = prev.bytesIn,
+                            bytesOut = prev.bytesOut,
+                        ),
+                    )
+                }
                 if (engine === wireGuard) StatusService.stop(app)
                 active = null
                 _state.update { it.reset(keepError = true, keepServer = true) }
@@ -311,7 +340,7 @@ class VpnController(
 
     private fun maybeAutoReconnect(server: Server?, wasConnected: Boolean, intended: Boolean) {
         if (!wasConnected || userStopped || intended || server == null) return
-        if (!settings.autoReconnect || !appInForeground) return
+        if (!settings.prefs.value.autoReconnect || !appInForeground) return
         val kind = _state.value.errorKind
         if (kind == ErrorKind.AUTH || kind == ErrorKind.PERMISSION) return
         if (autoRetries >= MAX_AUTO_RETRIES) {
@@ -348,6 +377,7 @@ class VpnController(
         const val CONNECT_TIMEOUT_MS = 25_000L
         const val MAX_AUTO_RETRIES = 3
         const val STABLE_SESSION_MS = 120_000L
+        const val MIN_RECORDED_MS = 3_000L
         const val HISTORY_LEN = 60
     }
 }

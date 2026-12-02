@@ -2,15 +2,19 @@ package com.urraihanx.onevpn
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,15 +26,32 @@ import androidx.activity.result.ActivityResult
 import com.urraihanx.onevpn.ui.MainViewModel
 import com.urraihanx.onevpn.ui.AppRoot
 import com.urraihanx.onevpn.ui.OneVpnTheme
+import com.urraihanx.onevpn.ui.isDarkTheme
+import com.urraihanx.onevpn.ui.paletteFor
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         setContent {
-            OneVpnTheme {
+            val prefs by viewModel.prefs.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val dark = isDarkTheme(prefs.theme, systemDark)
+            val palette = paletteFor(prefs.theme, prefs.accent, systemDark)
+
+            // Status and navigation bar icons follow the chosen theme, not the phone's.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                )
+                onDispose { }
+            }
+
+            OneVpnTheme(palette, prefs.animations) {
                 Host(viewModel)
             }
         }
@@ -81,9 +102,13 @@ class MainActivity : ComponentActivity() {
 
         val vpn by controller.state.collectAsState()
         val list by vm.list.collectAsState()
+        val prefs by vm.prefs.collectAsState()
+        val history by vm.history.collectAsState()
         AppRoot(
             vpn = vpn,
             list = list,
+            prefs = prefs,
+            history = history,
             vm = vm,
             onImport = { importPicker.launch(arrayOf("*/*")) },
         )

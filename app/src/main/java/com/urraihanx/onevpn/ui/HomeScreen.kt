@@ -44,7 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.urraihanx.onevpn.R
+import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.Server
+import com.urraihanx.onevpn.data.TransportPreference
+import com.urraihanx.onevpn.data.VpnPreference
 import com.urraihanx.onevpn.vpn.ErrorKind
 import com.urraihanx.onevpn.vpn.Stage
 import com.urraihanx.onevpn.vpn.VpnUiState
@@ -54,11 +57,12 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     vpn: VpnUiState,
     list: ListState,
+    prefs: Prefs,
     vm: MainViewModel,
     onOpenServers: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown: Server? = vpn.server ?: list.selected
+    val shown: Server? = vpn.server ?: list.selected(prefs.selectedId)
 
     Column(
         modifier = modifier
@@ -115,7 +119,14 @@ fun HomeScreen(
             border = BorderStroke(1.dp, Ov.line),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Smart Fastest", color = if (vpn.isIdle) Ov.cyan else Ov.faint)
+            val pref = listOfNotNull(
+                prefs.vpnPreference.takeIf { it != VpnPreference.AUTO }?.label,
+                prefs.transportPreference.takeIf { it != TransportPreference.AUTO }?.label,
+            ).joinToString(" \u00B7 ")
+            Text(
+                if (pref.isEmpty()) "Smart Fastest" else "Smart Fastest \u00B7 $pref",
+                color = if (vpn.isIdle) Ov.accent else Ov.faint,
+            )
         }
 
         Spacer(Modifier.height(16.dp))
@@ -149,9 +160,9 @@ private fun StatusHeader(vpn: VpnUiState) {
     ) { stage ->
         val (title, color) = when (stage) {
             Stage.IDLE -> "NOT PROTECTED" to Ov.dim
-            Stage.PREPARING -> "PREPARING" to Ov.cyan
-            Stage.CONNECTING -> "CONNECTING" to Ov.cyan
-            Stage.AUTHENTICATING -> "AUTHENTICATING" to Ov.cyan
+            Stage.PREPARING -> "PREPARING" to Ov.accent
+            Stage.CONNECTING -> "CONNECTING" to Ov.accent
+            Stage.AUTHENTICATING -> "AUTHENTICATING" to Ov.accent
             Stage.RECONNECTING -> "RECONNECTING" to Ov.amber
             Stage.CONNECTED -> "PROTECTED" to Ov.emerald
             Stage.DISCONNECTING -> "DISCONNECTING" to Ov.amber
@@ -251,7 +262,7 @@ private fun TrafficPanel(vpn: VpnUiState) {
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.fillMaxWidth()) {
-                SpeedStat("DOWNLOAD", vpn.speedIn, vpn.bytesIn, Ov.cyan, Modifier.weight(1f))
+                SpeedStat("DOWNLOAD", vpn.speedIn, vpn.bytesIn, Ov.accent, Modifier.weight(1f))
                 SpeedStat("UPLOAD", vpn.speedOut, vpn.bytesOut, Ov.emerald, Modifier.weight(1f))
             }
             Spacer(Modifier.height(12.dp))
@@ -298,7 +309,7 @@ private fun ErrorBanner(vpn: VpnUiState, onDismiss: () -> Unit, onRetry: () -> U
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Dismiss", color = Ov.dim) }
                 if (vpn.errorKind != ErrorKind.PERMISSION) {
-                    TextButton(onClick = onRetry) { Text("Retry", color = Ov.cyan) }
+                    TextButton(onClick = onRetry) { Text("Retry", color = Ov.accent) }
                 }
             }
         }

@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import com.urraihanx.onevpn.data.Server
+import com.urraihanx.onevpn.data.SplitMode
 import de.blinkt.openvpn.VpnProfile
 import de.blinkt.openvpn.core.ConfigParser
 import de.blinkt.openvpn.core.ConnectionStatus
@@ -72,7 +73,7 @@ class OpenVpnEngine(context: Context) :
 
     // ---- VpnEngine --------------------------------------------------------
 
-    override fun start(server: Server, config: String, username: String, password: String) {
+    override fun start(server: Server, config: String, username: String, password: String, options: TunnelOptions) {
         val libs = File(context.applicationInfo.nativeLibraryDir)
         require(File(libs, "libovpnexec.so").exists()) {
             "The OpenVPN engine is not installed for this device (ABI ${android.os.Build.SUPPORTED_ABIS.firstOrNull()})."
@@ -97,6 +98,23 @@ class OpenVpnEngine(context: Context) :
             username.isNotEmpty()
         ) {
             profile.mAuthenticationType = VpnProfile.TYPE_USERPASS
+        }
+
+        // Custom DNS: the engine replaces whatever the server pushes with these resolvers.
+        if (options.dns.isNotEmpty()) {
+            profile.mOverrideDNS = true
+            profile.mDNS1 = options.dns[0]
+            profile.mDNS2 = options.dns.getOrElse(1) { "" }
+        }
+
+        // Split tunneling: the engine adds the packages to the VpnService builder as
+        // disallowed (bypass) or allowed (only these apps).
+        if (options.splitActive) {
+            profile.mAllowedAppsVpn = HashSet(options.splitApps)
+            profile.mAllowedAppsVpnAreDisallowed = options.splitMode == SplitMode.BYPASS
+        } else {
+            profile.mAllowedAppsVpn = HashSet()
+            profile.mAllowedAppsVpnAreDisallowed = true
         }
 
         val problem = profile.checkProfile(context)
