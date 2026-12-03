@@ -28,6 +28,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
+import com.urraihanx.onevpn.R
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,11 +39,11 @@ import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.vpn.VpnUiState
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Filled.Home),
-    LOCATIONS("Locations", Icons.Filled.Place),
-    ACTIVITY("Activity", Icons.Filled.Timeline),
-    SETTINGS("Settings", Icons.Filled.Settings),
+private enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
+    HOME(R.string.tab_home, Icons.Filled.Home),
+    LOCATIONS(R.string.tab_locations, Icons.Filled.Place),
+    ACTIVITY(R.string.tab_activity, Icons.Filled.Timeline),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
 }
 
 @Composable
@@ -50,6 +53,7 @@ fun AppRoot(
     prefs: Prefs,
     history: List<SessionRecord>,
     vm: MainViewModel,
+    sv: SettingsViewModel,
     onImport: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -62,9 +66,11 @@ fun AppRoot(
         vm.consumeMessage()
     }
 
+    LaunchedEffect(sv) { sv.messages.collect { snackbar.showSnackbar(it) } }
+
     // Back steps out of a settings sub page, then out of any non-home tab.
     BackHandler(enabled = tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB) {
-        settingsPage = SettingsPage.HUB
+        settingsPage = settingsPage.back()
     }
     BackHandler(enabled = tab != Tab.HOME.ordinal && !(tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB)) {
         tab = Tab.HOME.ordinal
@@ -82,8 +88,8 @@ fun AppRoot(
                             if (index == Tab.SETTINGS.ordinal && tab == index) settingsPage = SettingsPage.HUB
                             tab = index
                         },
-                        icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelSmall) },
+                        icon = { Icon(t.icon, contentDescription = stringResource(t.label)) },
+                        label = { Text(stringResource(t.label), style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Ov.accent,
                             selectedTextColor = Ov.accent,
@@ -112,9 +118,9 @@ fun AppRoot(
                     page = settingsPage,
                     onPage = { settingsPage = it },
                     prefs = prefs,
-                    list = list,
-                    vm = vm,
+                    vm = sv,
                     onImport = onImport,
+                    onCacheCleared = vm::onCacheCleared,
                 )
             }
         }

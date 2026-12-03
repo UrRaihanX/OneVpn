@@ -90,7 +90,8 @@ class StatusService : Service() {
             Stage.RECONNECTING -> "Reconnecting"
             else -> "Connecting"
         }
-        val text = if (s.isConnected) {
+        val showSpeed = (application as OneVpnApp).settings.current.liveSpeedNotification
+        val text = if (s.isConnected && showSpeed) {
             "$name\n↓ ${formatSpeed(s.speedIn)}   ↑ ${formatSpeed(s.speedOut)}"
         } else {
             name
@@ -111,7 +112,7 @@ class StatusService : Service() {
             .setContentText(text.substringBefore('\n'))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
-            .addAction(0, "Disconnect", disconnect)
+            .addAction(0, getString(R.string.action_disconnect), disconnect)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -125,7 +126,7 @@ class StatusService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "WireGuard status", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, getString(R.string.channel_status), NotificationManager.IMPORTANCE_LOW),
             )
         }
     }

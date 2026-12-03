@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.vpn
 
 import android.content.Context
+import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Server
 import com.wireguard.android.backend.GoBackend
@@ -55,11 +56,15 @@ class WireGuardEngine(
     override fun start(server: Server, config: String, username: String, password: String, options: TunnelOptions) {
         // Validate synchronously so a bad profile reports through the caller.
         val parsed: Config = try {
-            val text = ConfigTools.applyWireGuardOptions(config, options.dns, options.splitMode, options.splitApps)
+            val text = ConfigTools.applyWireGuardTunnel(config, options)
             Config.parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         } catch (e: Exception) {
             throw IllegalArgumentException("Could not read the WireGuard configuration: ${e.message}")
         }
+        AppLog.i(
+            "WireGuard",
+            "start: lan=${options.allowLan} blockV6=${options.blockIpv6} mtu=${options.mtu} dns=${options.dns}",
+        )
         stopRequested = false
         scope.launch(Dispatchers.IO) {
             lock.withLock {
@@ -77,6 +82,7 @@ class WireGuardEngine(
                 } catch (e: Exception) {
                     running = false
                     val text = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    AppLog.e("WireGuard", "tunnel failed", e)
                     _events.tryEmit(EngineEvent.Failure("WireGuard failed: $text", ErrorKind.OTHER))
                     _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
                 }

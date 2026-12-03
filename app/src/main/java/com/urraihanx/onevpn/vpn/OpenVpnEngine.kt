@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import com.urraihanx.onevpn.data.AppLog
+import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.SplitMode
 import de.blinkt.openvpn.VpnProfile
@@ -81,7 +83,9 @@ class OpenVpnEngine(context: Context) :
 
         val profile: VpnProfile = try {
             val parser = ConfigParser()
-            parser.parseConfig(StringReader(config))
+            // Handshake timeout and (TCP only) proxy go in as ordinary directives.
+            val withOptions = ConfigTools.applyOpenVpnOptions(config, options.proxy, options.connectTimeoutSec)
+            parser.parseConfig(StringReader(withOptions))
             parser.convertProfile()
         } catch (e: Exception) {
             throw IllegalArgumentException("Could not read the OpenVPN configuration: ${e.message}")
@@ -106,6 +110,18 @@ class OpenVpnEngine(context: Context) :
             profile.mDNS1 = options.dns[0]
             profile.mDNS2 = options.dns.getOrElse(1) { "" }
         }
+
+        // LAN bypass, IPv6 handling, MTU and kill switch persistence map to profile fields.
+        profile.mAllowLocalLAN = options.allowLan
+        profile.mBlockUnusedAddressFamilies = options.blockIpv6
+        profile.mPersistTun = options.persistTun
+        if (options.mtu != 0) profile.mTunMtu = options.mtu
+        OpenVPNService.setShowByteCountInNotification(options.showSpeedInNotification)
+        AppLog.i(
+            TAG,
+            "OpenVPN start: lan=${options.allowLan} blockV6=${options.blockIpv6} persistTun=${options.persistTun} " +
+                "mtu=${options.mtu} dns=${options.dns} proxy=${options.proxy?.type} timeout=${options.connectTimeoutSec}s",
+        )
 
         // Split tunneling: the engine adds the packages to the VpnService builder as
         // disallowed (bypass) or allowed (only these apps).
@@ -143,6 +159,9 @@ class OpenVpnEngine(context: Context) :
             throw e
         }
     }
+
+    /** Turns the traffic line in the engine's own notification on or off, also while connected. */
+    fun setLiveSpeed(show: Boolean) = OpenVPNService.setShowByteCountInNotification(show)
 
     override fun stop() {
         if (!connectionRequested && !VpnStatus.isVPNActive()) {
@@ -263,6 +282,12 @@ class OpenVpnEngine(context: Context) :
         if (logItem == null) return
         // The previous run's log cache is replayed through the listener.
         if (logItem.logtime < createdAt) return
+        val line = try {
+            logItem.getString(context)
+        } catch (e: RuntimeException) {
+            logItem.toString()
+        }
+        if (!line.isNullOrBlank()) AppLog.engine(line)
         if (logItem.logLevel == VpnStatus.LogLevel.ERROR) {
             val text = try {
                 logItem.getString(context)

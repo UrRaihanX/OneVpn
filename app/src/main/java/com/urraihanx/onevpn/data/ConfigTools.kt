@@ -1,5 +1,8 @@
 package com.urraihanx.onevpn.data
 
+import com.urraihanx.onevpn.vpn.ProxyConfig
+import com.urraihanx.onevpn.vpn.TunnelOptions
+
 /** Pure helpers for .ovpn and WireGuard .conf text. No Android dependencies. */
 object ConfigTools {
 
@@ -176,5 +179,141 @@ object ConfigTools {
         val port = value.substring(idx + 1).toIntOrNull() ?: return null
         if (host.isEmpty() || port <= 0 || port > 65535) return null
         return host to port
+    }
+
+    // ---- per-connection options -------------------------------------------
+
+    private val ovpnOverridable = Regex(
+        """^\s*(connect-timeout|http-proxy|http-proxy-retry|http-proxy-timeout|http-proxy-option|socks-proxy|socks-proxy-retry)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** True for a plain DNS name or IP literal a proxy could be reached at. */
+    fun isValidProxyHost(value: String): Boolean {
+        val v = value.trim()
+        if (v.isEmpty() || v.length > 253) return false
+        if (isValidDns(v)) return true
+        return Regex("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$").matches(v)
+    }
+
+    /**
+     * Adds the handshake timeout and, over TCP only, the proxy to an OpenVPN profile.
+     * Existing `connect-timeout` and proxy lines are replaced; everything else is kept.
+     * The directives are parsed by the engine's own config parser.
+     */
+    fun applyOpenVpnOptions(conf: String, proxy: ProxyConfig?, connectTimeoutSec: Int): String {
+        val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
+            extractProtocol(conf, "UDP") == "TCP"
+        val out = ArrayList<String>()
+        var skipBlock: String? = null
+        for (line in conf.replace("\r\n", "\n").split('\n')) {
+            val t = line.trim()
+            if (skipBlock != null) {
+                if (t.equals(skipBlock, ignoreCase = true)) skipBlock = null
+                continue
+            }
+            if (useProxy && t.equals("<http-proxy-user-pass>", ignoreCase = true)) {
+                skipBlock = "</http-proxy-user-pass>"
+                continue
+            }
+            val key = t.substringBefore(' ').lowercase()
+            val replaced = key == "connect-timeout" ||
+                (useProxy && ovpnOverridable.containsMatchIn(line)) ||
+                (useProxy && key == "http-proxy-user-pass")
+            if (replaced) continue
+            out.add(line)
+        }
+        out.add("connect-timeout $connectTimeoutSec")
+        if (useProxy && proxy != null) {
+            when (proxy.type) {
+                com.urraihanx.onevpn.data.ProxyType.HTTP -> {
+                    out.add("http-proxy ${proxy.host} ${proxy.port}")
+                    if (proxy.user.isNotEmpty()) {
+                        out.add("<http-proxy-user-pass>")
+                        out.add(proxy.user)
+                        out.add(proxy.password)
+                        out.add("</http-proxy-user-pass>")
+                    }
+                }
+                // OpenVPN's SOCKS support has no username or password.
+                com.urraihanx.onevpn.data.ProxyType.SOCKS5 -> out.add("socks-proxy ${proxy.host} ${proxy.port}")
+                com.urraihanx.onevpn.data.ProxyType.NONE -> Unit
+            }
+        }
+        return out.joinToString("\n").trimEnd() + "\n"
+    }
+
+    private val privateRanges = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+
+    /** 0.0.0.0/0 minus the three private ranges, as the smallest list of CIDR blocks. */
+    internal fun ipv4WithoutPrivate(): List<String> {
+        var blocks = listOf(0L to 0)
+        for (range in privateRanges) {
+            val (addr, len) = range.split('/').let { parseV4(it[0]) to it[1].toInt() }
+            blocks = blocks.flatMap { subtract(it, addr, len) }
+        }
+        return blocks.sortedBy { it.first }.map { (a, l) -> "${formatV4(a)}/$l" }
+    }
+
+    private fun parseV4(ip: String): Long =
+        ip.split('.').fold(0L) { acc, part -> (acc shl 8) or part.toLong() }
+
+    private fun formatV4(v: Long): String =
+        "${(v shr 24) and 255}.${(v shr 16) and 255}.${(v shr 8) and 255}.${v and 255}"
+
+    /** Removes [exAddr]/[exLen] from [block]. Returns the blocks that remain. */
+    private fun subtract(block: Pair<Long, Int>, exAddr: Long, exLen: Int): List<Pair<Long, Int>> {
+        val (addr, len) = block
+        val size = 1L shl (32 - len)
+        val exSize = 1L shl (32 - exLen)
+        val end = addr + size
+        val exEnd = exAddr + exSize
+        if (exEnd <= addr || exAddr >= end) return listOf(block)          // disjoint
+        if (exAddr <= addr && exEnd >= end) return emptyList()            // block fully removed
+        val half = size / 2                                               // block contains part of ex
+        val lower = addr to len + 1
+        val upper = (addr + half) to len + 1
+        return subtract(lower, exAddr, exLen) + subtract(upper, exAddr, exLen)
+    }
+
+    /**
+     * Adds MTU, LAN bypass and IPv6 handling to a WireGuard profile, on top of
+     * [applyWireGuardOptions] (DNS and split tunneling).
+     *
+     * LAN bypass rewrites a full-tunnel `0.0.0.0/0` into the same space minus the private
+     * ranges. IPv6 blocking adds `::/0` to a full-tunnel peer so IPv6 enters the tunnel
+     * instead of leaving through the normal network.
+     */
+    fun applyWireGuardTunnel(conf: String, o: TunnelOptions): String {
+        val base = applyWireGuardOptions(conf, o.dns, o.splitMode, o.splitApps)
+        if (o.mtu == 0 && !o.allowLan && !o.blockIpv6) return base
+
+        val lanBlocks = if (o.allowLan) ipv4WithoutPrivate() else emptyList()
+        val out = ArrayList<String>()
+        var inInterface = false
+        for (line in base.split('\n')) {
+            val t = line.trim()
+            if (t.startsWith("[") && t.endsWith("]")) {
+                inInterface = t.equals("[Interface]", ignoreCase = true)
+                out.add(line)
+                if (inInterface && o.mtu != 0) out.add("MTU = ${o.mtu}")
+                continue
+            }
+            val key = t.substringBefore('=').trim().lowercase()
+            if (inInterface && o.mtu != 0 && key == "mtu") continue
+            if (!inInterface && key == "allowedips") {
+                val items = t.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                val full = "0.0.0.0/0" in items
+                val next = ArrayList<String>()
+                for (item in items) {
+                    if (item == "0.0.0.0/0" && o.allowLan) next.addAll(lanBlocks) else next.add(item)
+                }
+                if (full && o.blockIpv6 && "::/0" !in items) next.add("::/0")
+                out.add("AllowedIPs = " + next.joinToString(", "))
+                continue
+            }
+            out.add(line)
+        }
+        return out.joinToString("\n")
     }
 }

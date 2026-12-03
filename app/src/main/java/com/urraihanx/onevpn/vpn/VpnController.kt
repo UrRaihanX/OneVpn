@@ -3,7 +3,10 @@ package com.urraihanx.onevpn.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.ConfigTools
+import com.urraihanx.onevpn.data.Prefs
+import com.urraihanx.onevpn.data.ServerPicker
 import com.urraihanx.onevpn.data.HistoryStore
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.SessionRecord
@@ -45,9 +48,9 @@ data class VpnUiState(
 }
 
 /**
- * Single entry point for both protocols. Owns the 25 second connect timeout,
- * auto-reconnect, session stats and the hand-off of the VPN permission dialog
- * to the Activity. Must be created on the main thread; [scope] must run on Main.
+ * Single entry point for both protocols. Owns the connect timeout (a setting),
+ * auto-reconnect, the app-level kill switch, session stats and the hand-off of the
+ * VPN permission dialog to the Activity. Must be created on the main thread; [scope] must run on Main.
  */
 class VpnController(
     private val app: Context,
@@ -55,6 +58,7 @@ class VpnController(
     private val settings: Settings,
     private val history: HistoryStore,
     private val scope: CoroutineScope,
+    private val picker: ServerPicker,
 ) {
     private val openVpn = OpenVpnEngine(app)
     private val wireGuard = WireGuardEngine(app, scope)
@@ -77,8 +81,15 @@ class VpnController(
     private var userStopped = false
     private var autoRetries = 0
     private var connectedAt = 0L
+    private var switchJob: Job? = null
 
-    /** Auto-reconnect only runs while the app is on screen, so Disconnect in a notification is never overridden. */
+    /** The tunnel dropped while the phone had no network; reconnect as soon as one is back. */
+    private var awaitingNetwork = false
+
+    /** Updated by [NetworkWatcher]. */
+    @Volatile var underlyingOnline = true
+
+    /** Used to keep status alerts for when the app is not on screen. */
     @Volatile var appInForeground = true
 
     init {
@@ -103,6 +114,9 @@ class VpnController(
 
     fun disconnect() {
         userStopped = true
+        awaitingNetwork = false
+        switchJob?.cancel()
+        KillSwitchService.stop(app)
         retryJob?.cancel()
         cancelTimeout()
         connectJob?.cancel()
@@ -121,6 +135,64 @@ class VpnController(
         val server = _state.value.server ?: return
         connectJob?.cancel()
         connectJob = scope.launch { doConnect(server, isAutoRetry = false) }
+    }
+
+    /**
+     * Connects to the last used server, or picks one with Smart Server Selection.
+     * Used by launch, boot, the tile and untrusted Wi-Fi. When [allowPrompt] is false and the
+     * VPN permission is still missing, it reports that instead of opening a dialog nobody can see.
+     */
+    fun connectPreferred(reason: String, allowPrompt: Boolean = true) {
+        if (_state.value.stage != Stage.IDLE) return
+        AppLog.i(TAG, "Auto-connect: $reason")
+        connectJob?.cancel()
+        connectJob = scope.launch {
+            val server = picker.lastUsed() ?: picker.pickBest()?.server
+            if (server == null) {
+                fail("No reachable server found.", ErrorKind.OTHER)
+                return@launch
+            }
+            doConnect(server, isAutoRetry = false, allowPrompt = allowPrompt)
+        }
+    }
+
+    /** Stops the blackhole interface without touching the tunnel. */
+    fun releaseKillSwitch() = KillSwitchService.stop(app)
+
+    /** The real network is gone. */
+    fun onNetworkLost() {
+        underlyingOnline = false
+    }
+
+    /** A real network is available again after none. */
+    fun onNetworkBack() {
+        underlyingOnline = true
+        val server = _state.value.server ?: return
+        if (awaitingNetwork && !userStopped && _state.value.stage == Stage.IDLE) {
+            awaitingNetwork = false
+            autoRetries = 0
+            AppLog.i(TAG, "Network is back, reconnecting")
+            connectJob?.cancel()
+            connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+        }
+    }
+
+    /** Wi-Fi to mobile data or the reverse. A tunnel built on the old network is rebuilt. */
+    fun onNetworkSwitched() {
+        underlyingOnline = true
+        val s = _state.value
+        if (!settings.current.autoReconnect || userStopped) return
+        if (s.stage != Stage.CONNECTED && s.stage != Stage.RECONNECTING) return
+        val server = s.server ?: return
+        switchJob?.cancel()
+        switchJob = scope.launch {
+            delay(NETWORK_SETTLE_MS)
+            val now = _state.value.stage
+            if (userStopped || (now != Stage.CONNECTED && now != Stage.RECONNECTING)) return@launch
+            AppLog.i(TAG, "Rebuilding the tunnel after a network switch")
+            connectJob?.cancel()
+            connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+        }
     }
 
     fun dismissError() {
@@ -142,7 +214,7 @@ class VpnController(
 
     // ---- connect flow -----------------------------------------------------
 
-    private suspend fun doConnect(server: Server, isAutoRetry: Boolean) {
+    private suspend fun doConnect(server: Server, isAutoRetry: Boolean, allowPrompt: Boolean = true) {
         connectLock.withLock {
             retryJob?.cancel()
             if (_state.value.stage != Stage.IDLE) {
@@ -170,6 +242,13 @@ class VpnController(
             val config = raw
 
             val permission = VpnService.prepare(app)
+            if (permission != null && !allowPrompt) {
+                // No screen to show the system dialog on (boot, tile, Wi-Fi trigger).
+                cancelTimeout()
+                fail("VPN permission is needed. Open OneVPN once and allow it.", ErrorKind.PERMISSION)
+                _state.update { it.reset(keepError = true) }
+                return@withLock
+            }
             if (permission != null) {
                 // The timer must not run while the system dialog is open.
                 cancelTimeout()
@@ -198,15 +277,7 @@ class VpnController(
 
         val (user, pass) = credentialsFor(server, config)
         try {
-            val prefs = settings.prefs.value
-            engine.start(
-                server, config, user, pass,
-                TunnelOptions(
-                    dns = prefs.dnsServers(),
-                    splitMode = prefs.splitMode,
-                    splitApps = prefs.splitApps,
-                ),
-            )
+            engine.start(server, config, user, pass, optionsFor(settings.current))
         } catch (e: Exception) {
             cancelTimeout()
             active = null
@@ -215,6 +286,24 @@ class VpnController(
             _state.update { it.reset(keepError = true) }
         }
     }
+
+    private fun optionsFor(p: Prefs) = TunnelOptions(
+        dns = p.effectiveDns(),
+        splitMode = p.splitMode,
+        splitApps = p.splitApps,
+        allowLan = p.allowLan,
+        mtu = p.mtu,
+        blockIpv6 = p.blockIpv6,
+        persistTun = p.killSwitch,
+        proxy = if (p.proxyConfigured()) {
+            ProxyConfig(p.proxyType, p.proxyHost.trim(), p.proxyPort, p.proxyUser, p.proxyPass)
+        } else null,
+        connectTimeoutSec = p.connectTimeoutSec,
+        showSpeedInNotification = p.liveSpeedNotification,
+    )
+
+    /** Applies the live speed toggle to a tunnel that is already up. */
+    fun applyLiveSpeedSetting() = openVpn.setLiveSpeed(settings.current.liveSpeedNotification)
 
     private fun credentialsFor(server: Server, config: String): Pair<String, String> {
         if (server.vpnType != VpnType.OPENVPN || !ConfigTools.requiresAuthUserPass(config)) return "" to ""
@@ -250,6 +339,12 @@ class VpnController(
             Stage.CONNECTED -> {
                 cancelTimeout()
                 retryJob?.cancel()
+                awaitingNetwork = false
+                KillSwitchService.stop(app)
+                AppLog.i(TAG, "Connected to ${prev.server?.name}")
+                if (!appInForeground && settings.current.statusAlerts) {
+                    StatusAlerts.post(app, StatusAlerts.Kind.CONNECTED, prev.server?.name.orEmpty())
+                }
                 connectedAt = System.currentTimeMillis()
                 _state.update {
                     it.copy(
@@ -288,6 +383,16 @@ class VpnController(
                 if (engine === wireGuard) StatusService.stop(app)
                 active = null
                 _state.update { it.reset(keepError = true, keepServer = true) }
+
+                val dropped = !event.intended && !userStopped &&
+                    (wasConnected || prev.stage == Stage.RECONNECTING)
+                if (dropped) {
+                    AppLog.i(TAG, "Tunnel dropped unexpectedly (${server?.name})")
+                    if (!appInForeground && settings.current.statusAlerts) {
+                        StatusAlerts.post(app, StatusAlerts.Kind.DROPPED, server?.name.orEmpty())
+                    }
+                    if (settings.current.killSwitch) KillSwitchService.start(app)
+                }
                 maybeAutoReconnect(server, wasConnected, event.intended)
             }
             else -> {
@@ -317,7 +422,7 @@ class VpnController(
     private fun startTimeout() {
         timeoutJob?.cancel()
         timeoutJob = scope.launch {
-            delay(CONNECT_TIMEOUT_MS)
+            delay(settings.current.connectTimeoutSec * 1000L)
             val stage = _state.value.stage
             if (stage != Stage.CONNECTED && stage != Stage.IDLE) {
                 userStopped = true
@@ -340,11 +445,19 @@ class VpnController(
 
     private fun maybeAutoReconnect(server: Server?, wasConnected: Boolean, intended: Boolean) {
         if (!wasConnected || userStopped || intended || server == null) return
-        if (!settings.prefs.value.autoReconnect || !appInForeground) return
+        if (!settings.current.autoReconnect) return
         val kind = _state.value.errorKind
         if (kind == ErrorKind.AUTH || kind == ErrorKind.PERMISSION) return
+        if (!underlyingOnline) {
+            // Retrying with no network only burns attempts. NetworkWatcher resumes this.
+            awaitingNetwork = true
+            return
+        }
         if (autoRetries >= MAX_AUTO_RETRIES) {
             fail("The connection keeps dropping. Try another server.", ErrorKind.OTHER)
+            if (!appInForeground && settings.current.statusAlerts) {
+                StatusAlerts.post(app, StatusAlerts.Kind.GAVE_UP, server.name)
+            }
             return
         }
         autoRetries++
@@ -374,7 +487,8 @@ class VpnController(
         )
 
     private companion object {
-        const val CONNECT_TIMEOUT_MS = 25_000L
+        const val TAG = "VpnController"
+        const val NETWORK_SETTLE_MS = 2_500L
         const val MAX_AUTO_RETRIES = 3
         const val STABLE_SESSION_MS = 120_000L
         const val MIN_RECORDED_MS = 3_000L

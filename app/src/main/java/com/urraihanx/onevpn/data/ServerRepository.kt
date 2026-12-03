@@ -49,6 +49,22 @@ class ServerRepository(
 
     fun loadImported(): List<Server> = readList(importedIndex)
 
+    /** Bytes used by the synced server list and downloaded profiles. Imported profiles are not counted. */
+    fun cacheSizeBytes(): Long =
+        (if (cacheFile.exists()) cacheFile.length() else 0L) +
+            (configDir.listFiles()?.sumOf { it.length() } ?: 0L)
+
+    /**
+     * Deletes the synced server list and every downloaded profile. Profiles the user
+     * imported are kept. Returns the number of bytes freed.
+     */
+    suspend fun clearCache(): Long = withContext(Dispatchers.IO) {
+        val before = cacheSizeBytes()
+        cacheFile.delete()
+        configDir.listFiles()?.forEach { it.delete() }
+        before - cacheSizeBytes()
+    }
+
     /**
      * Fast path: servers_meta.json, then servers.json, from raw.githubusercontent.com
      * (no API quota). Fallback: Git Trees API scan for .ovpn and .conf blobs.

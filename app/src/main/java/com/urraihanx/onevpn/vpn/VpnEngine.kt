@@ -1,5 +1,6 @@
 package com.urraihanx.onevpn.vpn
 
+import com.urraihanx.onevpn.data.ProxyType
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.SplitMode
 import kotlinx.coroutines.flow.SharedFlow
@@ -31,11 +32,32 @@ sealed interface EngineEvent {
     data class Failure(val message: String, val kind: ErrorKind = ErrorKind.OTHER) : EngineEvent
 }
 
-/** Per-connection settings the user chose: custom resolvers and per-app routing. */
+/** Outbound proxy for the OpenVPN control and data channel. Only valid over TCP. */
+data class ProxyConfig(
+    val type: ProxyType,
+    val host: String,
+    val port: Int,
+    val user: String = "",
+    val password: String = "",
+)
+
+/** Per-connection settings the user chose. Both engines read only from here. */
 data class TunnelOptions(
+    /** Final resolver list after DNS precedence. Empty means keep what the server pushes. */
     val dns: List<String> = emptyList(),
     val splitMode: SplitMode = SplitMode.OFF,
     val splitApps: Set<String> = emptySet(),
+    /** Keep private ranges (192.168/16, 10/8, 172.16/12) off the tunnel. */
+    val allowLan: Boolean = false,
+    /** 0 means automatic. */
+    val mtu: Int = 0,
+    val blockIpv6: Boolean = true,
+    /** Keep the tun interface open while OpenVPN reconnects. */
+    val persistTun: Boolean = false,
+    val proxy: ProxyConfig? = null,
+    /** Handshake timeout in seconds, also passed to OpenVPN as connect-timeout. */
+    val connectTimeoutSec: Int = 25,
+    val showSpeedInNotification: Boolean = true,
 ) {
     val splitActive: Boolean get() = splitMode != SplitMode.OFF && splitApps.isNotEmpty()
 }

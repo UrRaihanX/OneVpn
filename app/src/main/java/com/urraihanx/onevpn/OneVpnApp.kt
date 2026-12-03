@@ -1,10 +1,16 @@
 package com.urraihanx.onevpn
 
 import android.app.Application
+import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.HistoryStore
+import com.urraihanx.onevpn.data.ServerPicker
 import com.urraihanx.onevpn.data.ServerRepository
 import com.urraihanx.onevpn.data.Settings
+import com.urraihanx.onevpn.system.Language
+import com.urraihanx.onevpn.system.UpdateManager
+import com.urraihanx.onevpn.vpn.NetworkWatcher
 import com.urraihanx.onevpn.vpn.VpnController
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +26,12 @@ class OneVpnApp : Application() {
         private set
     lateinit var controller: VpnController
         private set
+    lateinit var picker: ServerPicker
+        private set
+    lateinit var updates: UpdateManager
+        private set
+    lateinit var networkWatcher: NetworkWatcher
+        private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -27,7 +39,22 @@ class OneVpnApp : Application() {
         super.onCreate()
         settings = Settings(this)
         history = HistoryStore(this)
-        repository = ServerRepository(this, OkHttpClient())
-        controller = VpnController(this, repository, settings, history, appScope)
+        val http = OkHttpClient()
+        repository = ServerRepository(this, http)
+        picker = ServerPicker(repository, settings)
+        controller = VpnController(this, repository, settings, history, appScope, picker)
+        updates = UpdateManager(http, settings)
+        networkWatcher = NetworkWatcher(this, settings, controller)
+        networkWatcher.start()
+
+        // Keep process-wide switches in step with the saved settings.
+        Language.apply(settings.current.language)
+        AppLog.verbose = settings.current.verboseLogging
+        appScope.launch {
+            settings.prefs.collect { p ->
+                AppLog.verbose = p.verboseLogging
+                controller.applyLiveSpeedSetting()
+            }
+        }
     }
 }

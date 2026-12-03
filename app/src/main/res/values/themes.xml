@@ -2,7 +2,7 @@
 <resources>
     <color name="onevpn_bg">#FF060B18</color>
 
-    <style name="Theme.OneVPN" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Theme.OneVPN" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/onevpn_bg</item>
         <item name="android:colorBackground">@color/onevpn_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

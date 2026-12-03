@@ -28,10 +28,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.res.stringResource
+import com.urraihanx.onevpn.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+
+/** Plays the tap haptic when the user setting allows it. Provided once in MainActivity. */
+val LocalHaptic = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Page title row. [onBack] is null on the Settings hub itself. */
 @Composable
@@ -44,7 +50,7 @@ fun PageHeader(title: String, onBack: (() -> Unit)?) {
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Ov.text)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Ov.text)
             }
         }
         Text(title, style = MaterialTheme.typography.headlineMedium, color = Ov.text)
@@ -124,22 +130,31 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Un
 }
 
 @Composable
-fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    val haptic = LocalHaptic.current
+    val change = { v: Boolean -> haptic(); onChange(v) }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
+            .clickable(enabled = enabled) { change(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
+            Text(title, color = if (enabled) Ov.text else Ov.faint, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.size(12.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            enabled = enabled,
+            onCheckedChange = change,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = Ov.accent,
                 checkedThumbColor = Ov.onAccent,
@@ -153,16 +168,18 @@ fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Bool
 
 @Composable
 fun ChoiceRow(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHaptic.current
+    val click = { haptic(); onClick() }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(onClick = click)
             .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
             selected = selected,
-            onClick = onClick,
+            onClick = click,
             colors = RadioButtonDefaults.colors(selectedColor = Ov.accent, unselectedColor = Ov.dim),
         )
         Column(Modifier.weight(1f)) {
@@ -188,9 +205,9 @@ fun ReconnectBanner(visible: Boolean, onReconnect: () -> Unit) {
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Reconnect to apply", color = Ov.text, style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.reconnect_to_apply), color = Ov.text, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Your changes take effect on the next connection.",
+                    stringResource(R.string.reconnect_to_apply_body),
                     color = Ov.dim,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -200,8 +217,56 @@ fun ReconnectBanner(visible: Boolean, onReconnect: () -> Unit) {
                 onClick = onReconnect,
                 colors = ButtonDefaults.buttonColors(containerColor = Ov.amber, contentColor = Ov.onAccent),
             ) {
-                Text("Reconnect", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.reconnect), style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
+}
+
+
+/** A row that shows the current value and opens a chooser when tapped. */
+@Composable
+fun ValueRow(title: String, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
+            Text(value, color = Ov.accent, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Ov.faint)
+    }
+}
+
+/** A row with a status line and one button on the right, for system shortcuts. */
+@Composable
+fun ActionRow(
+    title: String,
+    status: String,
+    actionLabel: String,
+    statusColor: androidx.compose.ui.graphics.Color = Ov.dim,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
+            Text(status, color = statusColor, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.size(12.dp))
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(containerColor = Ov.accent, contentColor = Ov.onAccent),
+        ) { Text(actionLabel, style = MaterialTheme.typography.labelLarge) }
     }
 }
