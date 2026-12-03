@@ -1,5 +1,8 @@
 package com.urraihanx.onevpn.ui
 
+import android.provider.Settings as AndroidSettings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -8,13 +11,21 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.ThemeMode
 
@@ -81,7 +92,7 @@ private fun light(accent: Color) = Palette(
     line = Color(0xFFD3DCEE),
     text = Color(0xFF0B1426),
     dim = Color(0xFF445271),
-    faint = Color(0xFF6F7E9E),
+    faint = Color(0xFF5B6A8A),
     accent = accent,
     onAccent = Color(0xFFFFFFFF),
     emerald = Color(0xFF059669),
@@ -104,9 +115,16 @@ fun paletteFor(mode: ThemeMode, accentKey: String, systemDark: Boolean): Palette
     }
 }
 
-val LocalPalette = staticCompositionLocalOf { navy(accentOptions.first().onDark) }
+/**
+ * Not static on purpose: the palette cross-fades when the theme changes, and only the
+ * composables that read a color should recompose on each frame of that fade.
+ */
+val LocalPalette = compositionLocalOf { navy(accentOptions.first().onDark) }
 
-/** When false, the connect dial and graph render still frames (no infinite animations). */
+/**
+ * When false, the connect dial, graph and Settings motion render still frames.
+ * Off when the user turned Animations off, or Android's "Remove animations" is on.
+ */
 val LocalAnimations = staticCompositionLocalOf { true }
 
 /** Reads the active palette. `Ov.accent`, `Ov.text` and so on, inside composables only. */
@@ -164,16 +182,53 @@ private val typography = Typography(
     labelSmall = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.sp),
 )
 
+/** True when Android's animator scale is 0, which is what "Remove animations" sets. */
+private fun systemAnimationsOff(context: android.content.Context): Boolean =
+    runCatching {
+        AndroidSettings.Global.getFloat(context.contentResolver, AndroidSettings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+
+@Composable
+private fun fade(target: Color): Color =
+    animateColorAsState(target, tween(PALETTE_FADE_MS), label = "palette").value
+
+/** Cross-fades every color toward [target]. Only runs while the theme or accent changes. */
+@Composable
+private fun animatedPalette(target: Palette): Palette = Palette(
+    isDark = target.isDark,
+    bg = fade(target.bg),
+    surface = fade(target.surface),
+    raised = fade(target.raised),
+    line = fade(target.line),
+    text = fade(target.text),
+    dim = fade(target.dim),
+    faint = fade(target.faint),
+    accent = fade(target.accent),
+    onAccent = fade(target.onAccent),
+    emerald = fade(target.emerald),
+    amber = fade(target.amber),
+    alert = fade(target.alert),
+)
+
+private const val PALETTE_FADE_MS = 280
+
 @Composable
 fun OneVpnTheme(
     palette: Palette,
     animations: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    var systemOff by remember { mutableStateOf(systemAnimationsOff(context)) }
+    // The accessibility setting can change while the app is open, so look again on resume.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { systemOff = systemAnimationsOff(context) }
+    val motion = animations && !systemOff
+    val shown = if (motion) animatedPalette(palette) else palette
+
     CompositionLocalProvider(
-        LocalPalette provides palette,
-        LocalAnimations provides animations,
+        LocalPalette provides shown,
+        LocalAnimations provides motion,
     ) {
-        MaterialTheme(colorScheme = schemeOf(palette), typography = typography, content = content)
+        MaterialTheme(colorScheme = schemeOf(shown), typography = typography, content = content)
     }
 }

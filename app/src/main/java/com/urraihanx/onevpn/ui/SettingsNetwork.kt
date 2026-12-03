@@ -75,8 +75,6 @@ fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> U
         Panel(Modifier.padding(top = 8.dp)) {
             NavRow(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.split_title), splitSummary(prefs)) { onPage(SettingsPage.SPLIT) }
             RowDivider()
-            NavRow(Icons.Filled.Dns, stringResource(R.string.dns_title), dnsSummary(prefs)) { onPage(SettingsPage.DNS) }
-            RowDivider()
             NavRow(Icons.Filled.VpnKey, stringResource(R.string.proxy_title), proxySummary(prefs)) { onPage(SettingsPage.PROXY) }
         }
 
@@ -88,13 +86,15 @@ fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> U
                 prefs.allowLan,
                 onChange = vm::setAllowLan,
             )
-            RowDivider()
+        }
+        Hint(stringResource(R.string.routing_hint))
+
+        CollapsibleSection(stringResource(R.string.advanced_settings), startExpanded = prefs.mtu != 0) {
             ValueRow(
                 stringResource(R.string.mtu_title),
                 if (prefs.mtu == 0) stringResource(R.string.mtu_auto) else "${prefs.mtu}",
             ) { dialog = "mtu" }
         }
-        Hint(stringResource(R.string.routing_hint))
         Spacer(Modifier.height(24.dp))
     }
 
@@ -118,7 +118,7 @@ private fun splitModeLabel(m: SplitMode): String = stringResource(
 )
 
 @Composable
-private fun dnsSummary(p: Prefs): String = when (p.dnsMode) {
+fun dnsSummary(p: Prefs): String = when (p.dnsMode) {
     DNS_OFF -> stringResource(R.string.dns_summary_off)
     DNS_CUSTOM -> p.dnsServers().joinToString(", ").ifEmpty { stringResource(R.string.dns_custom_unset) }
     else -> p.dnsMode.replaceFirstChar { it.uppercase() } + " · " + ConfigTools.dnsPresets[p.dnsMode].orEmpty().joinToString(", ")
@@ -189,7 +189,7 @@ fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             ChoiceRow(stringResource(R.string.dns_custom), stringResource(R.string.dns_custom_desc), editingCustom) { editingCustom = true }
         }
 
-        if (editingCustom) {
+        Reveal(editingCustom) {
             Panel(Modifier.padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     DnsField(stringResource(R.string.dns_primary), "1.1.1.1", primary, primary.isNotBlank() && !primaryOk) { primary = it }
@@ -263,7 +263,7 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             ChoiceRow("SOCKS5", stringResource(R.string.proxy_socks_desc), type == ProxyType.SOCKS5) { type = ProxyType.SOCKS5 }
         }
 
-        if (type != ProxyType.NONE) {
+        Reveal(type != ProxyType.NONE) {
             Panel(Modifier.padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     OutlinedTextField(

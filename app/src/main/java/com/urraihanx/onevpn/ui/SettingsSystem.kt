@@ -5,7 +5,14 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -80,16 +88,13 @@ fun languageLabel(l: AppLanguage): String = when (l) {
     AppLanguage.BENGALI -> "বাংলা"
 }
 
-// ---- 4. system and performance --------------------------------------------
+// ---- 5. app settings -------------------------------------------------------
 
 @Composable
-fun SystemPage(prefs: Prefs, vm: SettingsViewModel, onCacheCleared: () -> Unit, onBack: () -> Unit) {
+fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val device by vm.device.collectAsState()
-    val cacheBytes by vm.cacheBytes.collectAsState()
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) { vm.refreshCacheSize() }
+    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Android 13+: ask once; if it was refused for good, send the user to the system screen.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -104,23 +109,55 @@ fun SystemPage(prefs: Prefs, vm: SettingsViewModel, onCacheCleared: () -> Unit, 
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader(stringResource(R.string.sec_system), onBack)
+        PageHeader(stringResource(R.string.sec_app), onBack)
 
-        SectionLabel(stringResource(R.string.group_battery))
+        SectionLabel(stringResource(R.string.group_appearance))
         Panel {
-            ActionRow(
-                stringResource(R.string.battery_title),
-                stringResource(if (device.batteryUnrestricted) R.string.battery_unrestricted else R.string.battery_optimized),
-                stringResource(if (device.batteryUnrestricted) R.string.manage else R.string.battery_allow),
-                statusColor = if (device.batteryUnrestricted) Ov.emerald else Ov.amber,
-            ) {
-                val intent = if (device.batteryUnrestricted) DeviceState.batteryListIntent() else DeviceState.batteryRequestIntent(ctx)
-                if (!ctx.openExternal(intent) && !ctx.openExternal(DeviceState.batteryListIntent())) {
-                    vm.toast(R.string.msg_cannot_open_settings)
+            ValueRow(stringResource(R.string.theme_title), themeLabel(prefs.theme)) { dialog = "theme" }
+            RowDivider()
+            ValueRow(stringResource(R.string.language_title), languageLabel(prefs.language)) { dialog = "language" }
+            RowDivider()
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(stringResource(R.string.accent_title), color = Ov.text, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (option in accentOptions) {
+                        val selected = option.key == prefs.accent
+                        val swatch = if (Ov.isDark) option.onDark else option.onLight
+                        val ring by animateColorAsState(if (selected) Ov.text else Ov.line, tween(160), label = "ring")
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .selectable(selected = selected, role = Role.RadioButton) { vm.setAccent(option.key) }
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .background(swatch, CircleShape)
+                                    .border(if (selected) 3.dp else 1.dp, ring, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF04101C))
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(option.label, color = if (selected) Ov.text else Ov.faint, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
         }
-        Hint(stringResource(R.string.battery_hint))
+
+        SectionLabel(stringResource(R.string.group_feedback))
+        Panel {
+            SwitchRow(stringResource(R.string.haptics), stringResource(R.string.haptics_desc), prefs.haptics, onChange = vm::setHaptics)
+            RowDivider()
+            SwitchRow(stringResource(R.string.sound), stringResource(R.string.sound_desc), prefs.sound, onChange = vm::setSound)
+            RowDivider()
+            SwitchRow(stringResource(R.string.animations), stringResource(R.string.animations_desc), prefs.animations, onChange = vm::setAnimations)
+        }
+        Hint(stringResource(R.string.animations_system_hint))
 
         SectionLabel(stringResource(R.string.group_notifications))
         Panel {
@@ -141,14 +178,16 @@ fun SystemPage(prefs: Prefs, vm: SettingsViewModel, onCacheCleared: () -> Unit, 
                 vm.setStatusAlerts(on)
                 if (on && !device.notificationsGranted) askNotifications()
             }
-            if (!device.notificationsGranted) {
-                RowDivider()
-                ActionRow(
-                    stringResource(R.string.perm_notifications),
-                    stringResource(R.string.perm_notifications_off),
-                    stringResource(R.string.perm_allow),
-                    statusColor = Ov.amber,
-                ) { askNotifications() }
+            Reveal(!device.notificationsGranted) {
+                Column {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.perm_notifications),
+                        stringResource(R.string.perm_notifications_off),
+                        stringResource(R.string.perm_allow),
+                        statusColor = Ov.amber,
+                    ) { askNotifications() }
+                }
             }
         }
 
@@ -172,105 +211,6 @@ fun SystemPage(prefs: Prefs, vm: SettingsViewModel, onCacheCleared: () -> Unit, 
             }
         }
         if (Build.VERSION.SDK_INT < 33) Hint(stringResource(R.string.tile_manual_hint))
-
-        SectionLabel(stringResource(R.string.group_sync))
-        Panel {
-            SwitchRow(
-                stringResource(R.string.auto_refresh),
-                stringResource(R.string.auto_refresh_desc),
-                prefs.autoRefreshServers,
-                onChange = vm::setAutoRefreshServers,
-            )
-            RowDivider()
-            ActionRow(
-                stringResource(R.string.clear_cache),
-                stringResource(R.string.clear_cache_desc, SettingsViewModel.formatBytes(cacheBytes)),
-                stringResource(R.string.clear),
-            ) { confirmClear = true }
-        }
-        Spacer(Modifier.height(24.dp))
-    }
-
-    if (confirmClear) {
-        ConfirmDialog(
-            title = stringResource(R.string.clear_cache),
-            message = stringResource(R.string.clear_cache_confirm),
-            confirmLabel = stringResource(R.string.clear),
-            destructive = true,
-            onConfirm = { vm.clearCache(onCacheCleared) },
-            onDismiss = { confirmClear = false },
-        )
-    }
-}
-
-// ---- 5. app settings -------------------------------------------------------
-
-@Composable
-fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
-    val update by vm.update.collectAsState()
-    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader(stringResource(R.string.sec_app), onBack)
-
-        SectionLabel(stringResource(R.string.group_appearance))
-        Panel {
-            ValueRow(stringResource(R.string.theme_title), themeLabel(prefs.theme)) { dialog = "theme" }
-            RowDivider()
-            ValueRow(stringResource(R.string.language_title), languageLabel(prefs.language)) { dialog = "language" }
-        }
-
-        SectionLabel(stringResource(R.string.accent_title))
-        Panel {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (option in accentOptions) {
-                    val selected = option.key == prefs.accent
-                    val swatch = if (Ov.isDark) option.onDark else option.onLight
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clickable { vm.setAccent(option.key) },
-                    ) {
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .background(swatch, CircleShape)
-                                .border(if (selected) 3.dp else 1.dp, if (selected) Ov.text else Ov.line, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF04101C))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(option.label, color = if (selected) Ov.text else Ov.faint, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-
-        SectionLabel(stringResource(R.string.group_feedback))
-        Panel {
-            SwitchRow(stringResource(R.string.haptics), stringResource(R.string.haptics_desc), prefs.haptics, onChange = vm::setHaptics)
-            RowDivider()
-            SwitchRow(stringResource(R.string.sound), stringResource(R.string.sound_desc), prefs.sound, onChange = vm::setSound)
-            RowDivider()
-            SwitchRow(stringResource(R.string.animations), stringResource(R.string.animations_desc), prefs.animations, onChange = vm::setAnimations)
-        }
-
-        SectionLabel(stringResource(R.string.group_updates))
-        Panel {
-            SwitchRow(
-                stringResource(R.string.auto_update),
-                stringResource(R.string.auto_update_desc),
-                prefs.autoUpdateCheck,
-                onChange = vm::setAutoUpdateCheck,
-            )
-            RowDivider()
-            ActionRow(
-                stringResource(R.string.check_now),
-                updateStatus(update, prefs.lastUpdateCheckMillis),
-                stringResource(R.string.check_now),
-                enabled = update !is UpdateResult.Checking,
-            ) { vm.checkForUpdates() }
-        }
         Spacer(Modifier.height(24.dp))
     }
 
@@ -288,6 +228,129 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             selected = prefs.language,
             onSelect = vm::setLanguage,
             onDismiss = { dialog = null },
+        )
+    }
+}
+
+// ---- 5. data and storage ---------------------------------------------------
+
+@Composable
+fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheCleared: () -> Unit, onBack: () -> Unit) {
+    val cacheBytes by vm.cacheBytes.collectAsState()
+    val history by vm.history.collectAsState()
+    val update by vm.update.collectAsState()
+    var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var cacheDone by remember { mutableStateOf(false) }
+    var wasChecking by remember { mutableStateOf(false) }
+    var checkDone by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { vm.refreshCacheSize() }
+    LaunchedEffect(cacheDone) { if (cacheDone) { delay(1800); cacheDone = false } }
+    // Show a check mark for a moment when a manual update check ends with "up to date".
+    LaunchedEffect(update) {
+        if (update is UpdateResult.Checking) {
+            wasChecking = true
+        } else if (wasChecking) {
+            wasChecking = false
+            if (update is UpdateResult.UpToDate) {
+                checkDone = true
+                delay(1800)
+                checkDone = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader(stringResource(R.string.sec_data), onBack)
+
+        SectionLabel(stringResource(R.string.group_usage))
+        Panel {
+            StatRow(
+                stringResource(R.string.usage_data),
+                stringResource(R.string.usage_data_desc, history.size),
+                formatBytes(history.sumOf { it.bytesIn + it.bytesOut }),
+            )
+            RowDivider()
+            ActionRow(
+                stringResource(R.string.clear_history),
+                stringResource(R.string.clear_history_desc),
+                stringResource(R.string.clear),
+                enabled = history.isNotEmpty(),
+            ) { confirm = "history" }
+        }
+
+        SectionLabel(stringResource(R.string.group_sync))
+        Panel {
+            SwitchRow(
+                stringResource(R.string.auto_refresh),
+                stringResource(R.string.auto_refresh_desc),
+                prefs.autoRefreshServers,
+                onChange = vm::setAutoRefreshServers,
+            )
+            RowDivider()
+            ActionRow(
+                stringResource(R.string.clear_cache),
+                stringResource(R.string.clear_cache_desc, SettingsViewModel.formatBytes(cacheBytes)),
+                stringResource(R.string.clear),
+                busy = clearing,
+                done = cacheDone,
+            ) { confirm = "cache" }
+        }
+
+        SectionLabel(stringResource(R.string.group_profiles))
+        Panel {
+            ActionRow(
+                stringResource(R.string.import_config),
+                stringResource(R.string.import_config_desc),
+                stringResource(R.string.import_action),
+                onClick = onImport,
+            )
+        }
+
+        SectionLabel(stringResource(R.string.group_updates))
+        Panel {
+            SwitchRow(
+                stringResource(R.string.auto_update),
+                stringResource(R.string.auto_update_desc),
+                prefs.autoUpdateCheck,
+                onChange = vm::setAutoUpdateCheck,
+            )
+            RowDivider()
+            ActionRow(
+                stringResource(R.string.check_now),
+                updateStatus(update, prefs.lastUpdateCheckMillis),
+                stringResource(R.string.check_now),
+                busy = update is UpdateResult.Checking,
+                done = checkDone,
+            ) { vm.checkForUpdates() }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    when (confirm) {
+        "cache" -> ConfirmDialog(
+            title = stringResource(R.string.clear_cache),
+            message = stringResource(R.string.clear_cache_confirm),
+            confirmLabel = stringResource(R.string.clear),
+            destructive = true,
+            onConfirm = {
+                clearing = true
+                vm.clearCache {
+                    onCacheCleared()
+                    clearing = false
+                    cacheDone = true
+                }
+            },
+            onDismiss = { confirm = null },
+        )
+        "history" -> ConfirmDialog(
+            title = stringResource(R.string.clear_history),
+            message = stringResource(R.string.clear_history_confirm),
+            confirmLabel = stringResource(R.string.clear),
+            destructive = true,
+            onConfirm = vm::clearHistory,
+            onDismiss = { confirm = null },
         )
     }
 }
@@ -325,24 +388,62 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit) {
     )
 }
 
-// ---- 6. diagnostics and about ---------------------------------------------
+// ---- 6. about ----------------------------------------------------------------
+
+private const val PROJECT_URL = "https://github.com/UrRaihanX/OneVpn"
 
 @Composable
-fun DiagnosticsPage(
+fun AboutPage(
     prefs: Prefs,
     vm: SettingsViewModel,
     onPage: (SettingsPage) -> Unit,
-    onImport: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader(stringResource(R.string.sec_diagnostics), onBack)
+        PageHeader(stringResource(R.string.sec_about), onBack)
 
-        SectionLabel(stringResource(R.string.group_logs))
+        Panel(Modifier.padding(top = 8.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Filled.Security, size = 52)
+                Spacer(Modifier.size(14.dp))
+                Column {
+                    Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                        color = Ov.accent,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(stringResource(R.string.about_tagline), color = Ov.faint, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+
+        SectionLabel(stringResource(R.string.group_legal))
         Panel {
+            ValueRow(stringResource(R.string.privacy_title), stringResource(R.string.privacy_row)) { dialog = "privacy" }
+            RowDivider()
+            ValueRow(stringResource(R.string.licenses_title), stringResource(R.string.licenses_row)) { dialog = "licenses" }
+        }
+
+        SectionLabel(stringResource(R.string.group_support))
+        Panel {
+            ValueRow(stringResource(R.string.report_bug), stringResource(R.string.report_bug_desc)) {
+                if (!ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(bugReportUrl(ctx))))) {
+                    vm.toast(R.string.msg_cannot_open_link)
+                }
+            }
+            RowDivider()
+            ValueRow(stringResource(R.string.project_title), stringResource(R.string.project_desc)) {
+                if (!ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(PROJECT_URL)))) {
+                    vm.toast(R.string.msg_cannot_open_link)
+                }
+            }
+        }
+
+        CollapsibleSection(stringResource(R.string.group_troubleshooting)) {
             SwitchRow(
                 stringResource(R.string.verbose_logging),
                 stringResource(R.string.verbose_logging_desc),
@@ -353,46 +454,12 @@ fun DiagnosticsPage(
             NavRow(Icons.Filled.Description, stringResource(R.string.log_viewer), stringResource(R.string.log_viewer_desc)) {
                 onPage(SettingsPage.LOGS)
             }
-        }
-
-        SectionLabel(stringResource(R.string.group_profiles))
-        Panel {
-            ActionRow(
-                stringResource(R.string.import_config),
-                stringResource(R.string.import_config_desc),
-                stringResource(R.string.import_action),
-                onClick = onImport,
-            )
-        }
-
-        SectionLabel(stringResource(R.string.group_reset))
-        Panel {
+            RowDivider()
             ActionRow(
                 stringResource(R.string.reset_title),
                 stringResource(R.string.reset_desc),
                 stringResource(R.string.reset_action),
             ) { dialog = "reset" }
-        }
-
-        SectionLabel(stringResource(R.string.group_about))
-        Panel {
-            Column(Modifier.padding(16.dp)) {
-                Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                    color = Ov.dim,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(stringResource(R.string.about_tagline), color = Ov.faint, style = MaterialTheme.typography.bodySmall)
-            }
-            RowDivider()
-            ValueRow(stringResource(R.string.privacy_title), stringResource(R.string.privacy_row)) { dialog = "privacy" }
-            RowDivider()
-            ValueRow(stringResource(R.string.report_bug), stringResource(R.string.report_bug_desc)) {
-                if (!ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(bugReportUrl(ctx))))) {
-                    vm.toast(R.string.msg_cannot_open_link)
-                }
-            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -417,11 +484,14 @@ fun DiagnosticsPage(
                 onDismiss = { dialog = null },
             )
         }
-        "privacy" -> ConfirmDialog(
+        "privacy" -> InfoSheet(
             title = stringResource(R.string.privacy_title),
-            message = stringResource(R.string.privacy_body),
-            confirmLabel = stringResource(R.string.ok),
-            onConfirm = {},
+            body = stringResource(R.string.privacy_body),
+            onDismiss = { dialog = null },
+        )
+        "licenses" -> InfoSheet(
+            title = stringResource(R.string.licenses_title),
+            body = stringResource(R.string.licenses_body),
             onDismiss = { dialog = null },
         )
     }
@@ -440,7 +510,7 @@ private fun bugReportUrl(ctx: android.content.Context): String {
         - Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})
         - ${Build.MANUFACTURER} ${Build.MODEL}
 
-        Attach the log from Settings > Diagnostics > Log viewer if you can.
+        Attach the log from Settings > About OneVPN > Troubleshooting > Log viewer if you can.
     """.trimIndent()
     return Uri.parse("https://github.com/UrRaihanX/OneVpn/issues/new").buildUpon()
         .appendQueryParameter("title", "[Bug] ")

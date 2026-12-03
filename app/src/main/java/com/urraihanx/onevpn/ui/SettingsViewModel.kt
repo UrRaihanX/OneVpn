@@ -18,6 +18,7 @@ import com.urraihanx.onevpn.data.PinLock
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ProxyType
 import com.urraihanx.onevpn.data.ServerSelection
+import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.data.SplitMode
 import com.urraihanx.onevpn.data.ThemeMode
 import com.urraihanx.onevpn.data.TransportPreference
@@ -68,6 +69,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val prefs: StateFlow<Prefs> = settings.prefs
     val update: StateFlow<UpdateResult> = oneVpn.updates.result
+
+    /** Finished sessions, for the usage totals on the Data & Storage page. */
+    val history: StateFlow<List<SessionRecord>> = oneVpn.history.sessions
 
     private val _pendingReconnect = MutableStateFlow(false)
 
@@ -277,7 +281,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- 4. system and performance ---------------------------------------
+    // ---- 4. notifications and data ----------------------------------------
 
     fun setLiveSpeed(on: Boolean) {
         change { it.copy(liveSpeedNotification = on) }
@@ -286,6 +290,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setStatusAlerts(on: Boolean) = change { it.copy(statusAlerts = on) }
     fun setAutoRefreshServers(on: Boolean) = change { it.copy(autoRefreshServers = on) }
+
+    fun clearHistory() {
+        oneVpn.history.clear()
+        say(R.string.msg_history_cleared)
+    }
 
     fun refreshCacheSize() {
         viewModelScope.launch(Dispatchers.IO) { _cacheBytes.value = oneVpn.repository.cacheSizeBytes() }
@@ -301,7 +310,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- 5. app settings --------------------------------------------------
+    // ---- 5. app experience -------------------------------------------------
 
     fun setTheme(mode: ThemeMode) = change { it.copy(theme = mode) }
     fun setAccent(key: String) = change { it.copy(accent = key) }
@@ -322,7 +331,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissUpdate() = oneVpn.updates.dismiss()
 
-    // ---- 6. diagnostics and about ----------------------------------------
+    // ---- 6. about and troubleshooting --------------------------------------
 
     fun setVerboseLogging(on: Boolean) {
         change { it.copy(verboseLogging = on) }

@@ -7,6 +7,16 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,12 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,12 +51,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.urraihanx.onevpn.BuildConfig
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ServerSelection
@@ -53,26 +69,29 @@ import com.urraihanx.onevpn.data.VpnPreference
 import com.urraihanx.onevpn.data.CONNECT_TIMEOUT_CHOICES
 import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.system.DeviceState
+import kotlin.math.roundToInt
 
-enum class SettingsPage(val parent: SettingsPage?) {
-    HUB(null),
-    CONNECTION(null),
-    TRUSTED_WIFI(null),
-    SECURITY(null),
-    NETWORK(null),
-    DNS(null),
-    SPLIT(null),
-    PROXY(null),
-    SYSTEM(null),
-    APP(null),
-    DIAGNOSTICS(null),
-    LOGS(null);
+/** Every Settings screen. [depth] 0 is the hub, 2 is a page opened from a category page. */
+enum class SettingsPage(val depth: Int) {
+    HUB(0),
+    CONNECTION(1),
+    TRUSTED_WIFI(2),
+    SECURITY(1),
+    DNS(2),
+    NETWORK(1),
+    SPLIT(2),
+    PROXY(2),
+    APP(1),
+    DATA(1),
+    ABOUT(1),
+    LOGS(2);
 
     /** Where Back goes from this page. */
     fun back(): SettingsPage = when (this) {
         TRUSTED_WIFI -> CONNECTION
-        DNS, SPLIT, PROXY -> NETWORK
-        LOGS -> DIAGNOSTICS
+        DNS -> SECURITY
+        SPLIT, PROXY -> NETWORK
+        LOGS -> ABOUT
         else -> HUB
     }
 }
@@ -110,22 +129,59 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshDevice() }
-    val back = { onPage(page.back()) }
-    Column(modifier.fillMaxSize()) {
-        when (page) {
-            SettingsPage.HUB -> Hub(prefs, onPage, vm)
-            SettingsPage.CONNECTION -> ConnectionPage(prefs, vm, onPage, back)
-            SettingsPage.TRUSTED_WIFI -> TrustedWifiPage(prefs, vm, back)
-            SettingsPage.SECURITY -> SecurityPage(prefs, vm, back)
-            SettingsPage.NETWORK -> NetworkPage(prefs, vm, onPage, back)
-            SettingsPage.DNS -> DnsPage(prefs, vm, back)
-            SettingsPage.SPLIT -> SplitPage(prefs, vm, back)
-            SettingsPage.PROXY -> ProxyPage(prefs, vm, back)
-            SettingsPage.SYSTEM -> SystemPage(prefs, vm, onCacheCleared, back)
-            SettingsPage.APP -> AppPage(prefs, vm, back)
-            SettingsPage.DIAGNOSTICS -> DiagnosticsPage(prefs, vm, onPage, onImport, back)
-            SettingsPage.LOGS -> LogsPage(back)
+    val motion = LocalAnimations.current
+    val glow = Ov.accent
+    Column(
+        modifier
+            .fillMaxSize()
+            // A faint accent glow at the top of every Settings page.
+            .drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(glow.copy(alpha = 0.10f), Color.Transparent),
+                        endY = size.height * 0.35f,
+                    ),
+                )
+            },
+    ) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { pageTransition(initialState, targetState, motion) },
+            label = "settingsPage",
+            modifier = Modifier.fillMaxSize(),
+        ) { target ->
+            val back = { onPage(target.back()) }
+            Column(Modifier.fillMaxSize()) {
+                when (target) {
+                    SettingsPage.HUB -> Hub(prefs, onPage, vm)
+                    SettingsPage.CONNECTION -> ConnectionPage(prefs, vm, onPage, back)
+                    SettingsPage.TRUSTED_WIFI -> TrustedWifiPage(prefs, vm, back)
+                    SettingsPage.SECURITY -> SecurityPage(prefs, vm, onPage, back)
+                    SettingsPage.NETWORK -> NetworkPage(prefs, vm, onPage, back)
+                    SettingsPage.DNS -> DnsPage(prefs, vm, back)
+                    SettingsPage.SPLIT -> SplitPage(prefs, vm, back)
+                    SettingsPage.PROXY -> ProxyPage(prefs, vm, back)
+                    SettingsPage.APP -> AppPage(prefs, vm, back)
+                    SettingsPage.DATA -> DataPage(prefs, vm, onImport, onCacheCleared, back)
+                    SettingsPage.ABOUT -> AboutPage(prefs, vm, onPage, back)
+                    SettingsPage.LOGS -> LogsPage(back)
+                }
+            }
         }
+    }
+}
+
+/** Going deeper slides in from the right, going back slides in from the left. Plain cut when motion is off. */
+private fun pageTransition(from: SettingsPage, to: SettingsPage, motion: Boolean): ContentTransform {
+    if (!motion) return EnterTransition.None togetherWith ExitTransition.None
+    val deeper = to.depth > from.depth || (to.depth == from.depth && to.ordinal > from.ordinal)
+    val ms = 260
+    return if (deeper) {
+        (slideInHorizontally(tween(ms)) { (it * 0.22f).roundToInt() } + fadeIn(tween(ms))) togetherWith
+            (slideOutHorizontally(tween(ms)) { -(it * 0.12f).roundToInt() } + fadeOut(tween(ms / 2)))
+    } else {
+        (slideInHorizontally(tween(ms)) { -(it * 0.22f).roundToInt() } + fadeIn(tween(ms))) togetherWith
+            (slideOutHorizontally(tween(ms)) { (it * 0.12f).roundToInt() } + fadeOut(tween(ms / 2)))
     }
 }
 
@@ -134,24 +190,21 @@ fun SettingsScreen(
 @Composable
 private fun Hub(prefs: Prefs, onPage: (SettingsPage) -> Unit, vm: SettingsViewModel) {
     val pending by vm.pendingReconnect.collectAsState()
+    val cacheBytes by vm.cacheBytes.collectAsState()
+    LaunchedEffect(Unit) { vm.refreshCacheSize() }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(R.string.tab_settings), onBack = null)
         ReconnectBanner(pending, vm::reconnectNow)
+        Spacer(Modifier.height(4.dp))
 
-        Panel(Modifier.padding(top = 8.dp)) {
-            NavRow(Icons.Filled.Tune, stringResource(R.string.sec_connection), connectionSummary(prefs)) { onPage(SettingsPage.CONNECTION) }
-            RowDivider()
-            NavRow(Icons.Filled.Security, stringResource(R.string.sec_security), securitySummary(prefs)) { onPage(SettingsPage.SECURITY) }
-            RowDivider()
-            NavRow(Icons.Filled.Router, stringResource(R.string.sec_network), networkSummary(prefs)) { onPage(SettingsPage.NETWORK) }
-            RowDivider()
-            NavRow(Icons.Filled.Speed, stringResource(R.string.sec_system), systemSummary(prefs)) { onPage(SettingsPage.SYSTEM) }
-            RowDivider()
-            NavRow(Icons.Filled.Palette, stringResource(R.string.sec_app), appSummary(prefs)) { onPage(SettingsPage.APP) }
-            RowDivider()
-            NavRow(Icons.Filled.BugReport, stringResource(R.string.sec_diagnostics), stringResource(R.string.sec_diagnostics_summary)) {
-                onPage(SettingsPage.DIAGNOSTICS)
-            }
+        CategoryCard(Icons.Filled.Tune, stringResource(R.string.sec_connection), connectionSummary(prefs)) { onPage(SettingsPage.CONNECTION) }
+        CategoryCard(Icons.Filled.Security, stringResource(R.string.sec_security), securitySummary(prefs)) { onPage(SettingsPage.SECURITY) }
+        CategoryCard(Icons.Filled.Router, stringResource(R.string.sec_network), networkSummary(prefs)) { onPage(SettingsPage.NETWORK) }
+        CategoryCard(Icons.Filled.Palette, stringResource(R.string.sec_app), appSummary(prefs)) { onPage(SettingsPage.APP) }
+        CategoryCard(Icons.Filled.Storage, stringResource(R.string.sec_data), dataSummary(prefs, cacheBytes)) { onPage(SettingsPage.DATA) }
+        CategoryCard(Icons.Filled.Info, stringResource(R.string.sec_about), stringResource(R.string.sec_about_summary, BuildConfig.VERSION_NAME)) {
+            onPage(SettingsPage.ABOUT)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -177,7 +230,7 @@ private fun connectionSummary(p: Prefs): String {
 @Composable
 private fun securitySummary(p: Prefs): String {
     val on = listOf(p.killSwitch, p.threatProtection, p.dnsLeakProtection, p.blockIpv6, p.appLockEnabled).count { it }
-    return stringResource(R.string.sec_security_summary, on)
+    return LocalContext.current.resources.getQuantityString(R.plurals.sec_security_summary, on, on)
 }
 
 @Composable
@@ -190,8 +243,8 @@ private fun networkSummary(p: Prefs): String {
 }
 
 @Composable
-private fun systemSummary(p: Prefs): String =
-    stringResource(R.string.sec_system_summary, onOff(p.liveSpeedNotification), onOff(p.autoRefreshServers))
+private fun dataSummary(p: Prefs, cacheBytes: Long): String =
+    stringResource(R.string.sec_data_summary, SettingsViewModel.formatBytes(cacheBytes), onOff(p.autoRefreshServers))
 
 @Composable
 private fun appSummary(p: Prefs): String =
@@ -206,10 +259,12 @@ fun onOff(on: Boolean): String = stringResource(if (on) R.string.on else R.strin
 private fun ConnectionPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val device by vm.device.collectAsState()
+    val pending by vm.pendingReconnect.collectAsState()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(R.string.sec_connection), onBack)
+        ReconnectBanner(pending, vm::reconnectNow)
 
         SectionLabel(stringResource(R.string.group_protocol))
         Panel {
@@ -239,20 +294,22 @@ private fun ConnectionPage(prefs: Prefs, vm: SettingsViewModel, onPage: (Setting
                 prefs.autoConnectUntrustedWifi,
                 onChange = vm::setAutoConnectUntrustedWifi,
             )
-            if (prefs.autoConnectUntrustedWifi) {
-                RowDivider()
-                NavRow(
-                    Icons.Filled.Router,
-                    stringResource(R.string.trusted_networks),
-                    if (prefs.trustedSsids.isEmpty()) stringResource(R.string.trusted_none)
-                    else stringResource(R.string.trusted_count, prefs.trustedSsids.size),
-                ) { onPage(SettingsPage.TRUSTED_WIFI) }
+            Reveal(prefs.autoConnectUntrustedWifi) {
+                Column {
+                    RowDivider()
+                    NavRow(
+                        Icons.Filled.Router,
+                        stringResource(R.string.trusted_networks),
+                        if (prefs.trustedSsids.isEmpty()) stringResource(R.string.trusted_none)
+                        else stringResource(R.string.trusted_count, prefs.trustedSsids.size),
+                    ) { onPage(SettingsPage.TRUSTED_WIFI) }
+                }
             }
         }
-        if (prefs.autoConnectUntrustedWifi && !device.locationGranted) {
-            Hint(stringResource(R.string.wifi_needs_location), )
+        Reveal(prefs.autoConnectUntrustedWifi && !device.locationGranted) {
+            Hint(stringResource(R.string.wifi_needs_location))
         }
-        if (prefs.autoConnectOnBoot || prefs.autoConnectUntrustedWifi) {
+        Reveal(prefs.autoConnectOnBoot || prefs.autoConnectUntrustedWifi) {
             Hint(stringResource(R.string.ac_permission_hint))
         }
 
@@ -265,6 +322,21 @@ private fun ConnectionPage(prefs: Prefs, vm: SettingsViewModel, onPage: (Setting
                 onChange = vm::setAutoReconnect,
             )
             RowDivider()
+            ActionRow(
+                stringResource(R.string.battery_title),
+                stringResource(if (device.batteryUnrestricted) R.string.battery_unrestricted else R.string.battery_optimized),
+                stringResource(if (device.batteryUnrestricted) R.string.manage else R.string.battery_allow),
+                statusColor = if (device.batteryUnrestricted) Ov.emerald else Ov.amber,
+            ) {
+                val intent = if (device.batteryUnrestricted) DeviceState.batteryListIntent() else DeviceState.batteryRequestIntent(ctx)
+                if (!ctx.openExternal(intent) && !ctx.openExternal(DeviceState.batteryListIntent())) {
+                    vm.toast(R.string.msg_cannot_open_settings)
+                }
+            }
+        }
+        Hint(stringResource(R.string.battery_hint))
+
+        CollapsibleSection(stringResource(R.string.advanced_settings)) {
             ValueRow(stringResource(R.string.connect_timeout), stringResource(R.string.seconds, prefs.connectTimeoutSec)) {
                 dialog = "timeout"
             }
@@ -404,7 +476,7 @@ private fun TrustedWifiPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> U
 // ---- 2. security and privacy ----------------------------------------------
 
 @Composable
-private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
+private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val device by vm.device.collectAsState()
     val pending by vm.pendingReconnect.collectAsState()
@@ -442,10 +514,12 @@ private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit
                 onChange = vm::setThreatProtection,
             )
         }
-        if (prefs.threatProtectionOverridden()) Hint(stringResource(R.string.threat_overridden))
+        Reveal(prefs.threatProtectionOverridden()) { Hint(stringResource(R.string.threat_overridden)) }
 
         SectionLabel(stringResource(R.string.group_leak))
         Panel {
+            NavRow(Icons.Filled.Dns, stringResource(R.string.dns_title), dnsSummary(prefs)) { onPage(SettingsPage.DNS) }
+            RowDivider()
             SwitchRow(
                 stringResource(R.string.dns_leak),
                 stringResource(R.string.dns_leak_desc),
@@ -469,7 +543,7 @@ private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit
                 stringResource(if (prefs.appLockEnabled) R.string.app_lock_on_desc else R.string.app_lock_desc),
                 prefs.appLockEnabled,
             ) { on -> dialog = if (on) "pin_setup" else "pin_disable" }
-            if (prefs.appLockEnabled) {
+            Reveal(prefs.appLockEnabled) { Column {
                 RowDivider()
                 SwitchRow(
                     stringResource(R.string.app_lock_biometric),
@@ -488,7 +562,7 @@ private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit
                 }
                 RowDivider()
                 ValueRow(stringResource(R.string.change_pin), stringResource(R.string.change_pin_desc)) { dialog = "pin_verify_change" }
-            }
+            } }
         }
         Spacer(Modifier.height(24.dp))
     }
