@@ -311,4 +311,15 @@
     <string name="msg_finding_server">Finding the best server…</string>
     <string name="msg_no_server">No reachable server found. Check your connection.</string>
     <string name="msg_protocol_fallback">Nothing reachable matched your protocol setting. Using the best server overall.</string>
+    <string name="live_session">LIVE SESSION</string>
+    <string name="history">HISTORY</string>
+    <string name="total_bytes">total %1$s</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="retry">Retry</string>
+    <string name="favorites_only">★ Favorites</string>
+    <string name="search_locations">Search for locations</string>
+    <string name="cd_test_latency">Test latency</string>
+    <string name="cd_refresh_servers">Refresh servers</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_remove_profile">Remove imported profile</string>
 </resources>

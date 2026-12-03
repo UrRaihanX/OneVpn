@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Search
@@ -73,7 +73,7 @@ fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> U
         ReconnectBanner(pending, vm::reconnectNow)
 
         Panel(Modifier.padding(top = 8.dp)) {
-            NavRow(Icons.Filled.CallSplit, stringResource(R.string.split_title), splitSummary(prefs)) { onPage(SettingsPage.SPLIT) }
+            NavRow(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.split_title), splitSummary(prefs)) { onPage(SettingsPage.SPLIT) }
             RowDivider()
             NavRow(Icons.Filled.Dns, stringResource(R.string.dns_title), dnsSummary(prefs)) { onPage(SettingsPage.DNS) }
             RowDivider()

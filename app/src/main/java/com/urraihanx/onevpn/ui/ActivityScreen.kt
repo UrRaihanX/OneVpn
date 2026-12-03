@@ -1,6 +1,8 @@
 package com.urraihanx.onevpn.ui
 
 import androidx.compose.foundation.BorderStroke
+import com.urraihanx.onevpn.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +57,7 @@ fun ActivityScreen(
             item {
                 Panel(Modifier.padding(top = 4.dp)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("LIVE SESSION", color = Ov.emerald, style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.live_session), color = Ov.emerald, style = MaterialTheme.typography.labelMedium)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "${vpn.server?.flag.orEmpty()} ${vpn.server?.country.orEmpty()}".trim(),
@@ -92,9 +94,9 @@ fun ActivityScreen(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("HISTORY", color = Ov.accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.history), color = Ov.accent, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                     OutlinedButton(onClick = vm::clearHistory, border = BorderStroke(1.dp, Ov.line)) {
-                        Text("Clear", color = Ov.dim, style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(R.string.clear), color = Ov.dim, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

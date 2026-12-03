@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -290,7 +291,7 @@ private fun SpeedStat(label: String, speed: Long, total: Long, color: androidx.c
     Column(modifier) {
         Text(label, color = color, style = MaterialTheme.typography.labelSmall)
         Text(formatSpeed(speed), color = Ov.text, style = MaterialTheme.typography.titleMedium)
-        Text("total ${formatBytes(total)}", color = Ov.faint, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.total_bytes, formatBytes(total)), color = Ov.faint, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -307,9 +308,9 @@ private fun ErrorBanner(vpn: VpnUiState, onDismiss: () -> Unit, onRetry: () -> U
         Column(Modifier.padding(14.dp)) {
             Text(message, color = Ov.text, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Dismiss", color = Ov.dim) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.dismiss), color = Ov.dim) }
                 if (vpn.errorKind != ErrorKind.PERMISSION) {
-                    TextButton(onClick = onRetry) { Text("Retry", color = Ov.accent) }
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry), color = Ov.accent) }
                 }
             }
         }

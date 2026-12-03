@@ -311,4 +311,15 @@
     <string name="msg_finding_server">সেরা সার্ভার খোঁজা হচ্ছে…</string>
     <string name="msg_no_server">পৌঁছানো যায় এমন সার্ভার পাওয়া যায়নি। আপনার সংযোগ দেখুন।</string>
     <string name="msg_protocol_fallback">আপনার প্রোটোকল সেটিংয়ের সাথে মেলে এমন কিছু পাওয়া যায়নি। সামগ্রিকভাবে সেরা সার্ভার ব্যবহার হচ্ছে।</string>
+    <string name="live_session">লাইভ সেশন</string>
+    <string name="history">ইতিহাস</string>
+    <string name="total_bytes">মোট %1$s</string>
+    <string name="dismiss">বন্ধ করুন</string>
+    <string name="retry">আবার চেষ্টা</string>
+    <string name="favorites_only">★ ফেভারিট</string>
+    <string name="search_locations">লোকেশন খুঁজুন</string>
+    <string name="cd_test_latency">ল্যাটেন্সি পরীক্ষা</string>
+    <string name="cd_refresh_servers">সার্ভার রিফ্রেশ</string>
+    <string name="cd_clear_search">সার্চ মুছুন</string>
+    <string name="cd_remove_profile">ইমপোর্ট করা প্রোফাইল সরান</string>
 </resources>

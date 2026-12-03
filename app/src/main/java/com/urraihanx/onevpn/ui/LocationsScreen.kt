@@ -1,6 +1,8 @@
 package com.urraihanx.onevpn.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import com.urraihanx.onevpn.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -118,7 +120,7 @@ fun LocationsScreen(
             for (t in TypeFilter.entries) {
                 SmallChip(selected = list.type == t, label = t.label) { vm.setType(t) }
             }
-            SmallChip(selected = list.favoritesOnly, label = "★ Favorites") {
+            SmallChip(selected = list.favoritesOnly, label = stringResource(R.string.favorites_only)) {
                 vm.setFavoritesOnly(!list.favoritesOnly)
             }
         }
@@ -177,7 +179,7 @@ private fun Header(total: Int, countries: Int, busy: Boolean, onPing: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Locations", style = MaterialTheme.typography.headlineMedium, color = Ov.text)
+            Text(stringResource(R.string.tab_locations), style = MaterialTheme.typography.headlineMedium, color = Ov.text)
             Text(
                 "$total ${if (total == 1) "server" else "servers"} in $countries ${if (countries == 1) "country" else "countries"}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -193,10 +195,10 @@ private fun Header(total: Int, countries: Int, busy: Boolean, onPing: () -> Unit
             Spacer(Modifier.size(8.dp))
         }
         IconButton(onClick = onPing) {
-            Icon(Icons.Filled.Speed, contentDescription = "Test latency", tint = Ov.text)
+            Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.cd_test_latency), tint = Ov.text)
         }
         IconButton(onClick = onSync) {
-            Icon(Icons.Filled.Sync, contentDescription = "Refresh servers", tint = Ov.text)
+            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.cd_refresh_servers), tint = Ov.text)
         }
     }
 }
@@ -207,12 +209,12 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         value = query,
         onValueChange = onChange,
         singleLine = true,
-        placeholder = { Text("Search for locations", color = Ov.faint) },
+        placeholder = { Text(stringResource(R.string.search_locations), color = Ov.faint) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Ov.dim) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = Ov.dim)
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_clear_search), tint = Ov.dim)
                 }
             }
         },
@@ -437,7 +439,7 @@ private fun ServerRow(
         }
         if (onRemove != null) {
             IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Delete, contentDescription = "Remove imported profile", tint = Ov.alert)
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.cd_remove_profile), tint = Ov.alert)
             }
         }
     }

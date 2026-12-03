@@ -86,6 +86,9 @@ class VpnController(
     /** The tunnel dropped while the phone had no network; reconnect as soon as one is back. */
     private var awaitingNetwork = false
 
+    /** An auto-connect (boot, Wi-Fi trigger) that found no reachable server, usually because the network was not up yet. */
+    private var preferredRetry: String? = null
+
     /** Updated by [NetworkWatcher]. */
     @Volatile var underlyingOnline = true
 
@@ -115,6 +118,7 @@ class VpnController(
     fun disconnect() {
         userStopped = true
         awaitingNetwork = false
+        preferredRetry = null
         switchJob?.cancel()
         KillSwitchService.stop(app)
         retryJob?.cancel()
@@ -149,9 +153,11 @@ class VpnController(
         connectJob = scope.launch {
             val server = picker.lastUsed() ?: picker.pickBest()?.server
             if (server == null) {
+                preferredRetry = if (allowPrompt) null else reason
                 fail("No reachable server found.", ErrorKind.OTHER)
                 return@launch
             }
+            preferredRetry = null
             doConnect(server, isAutoRetry = false, allowPrompt = allowPrompt)
         }
     }
@@ -167,6 +173,11 @@ class VpnController(
     /** A real network is available again after none. */
     fun onNetworkBack() {
         underlyingOnline = true
+        preferredRetry?.let { reason ->
+            preferredRetry = null
+            connectPreferred(reason, allowPrompt = false)
+            return
+        }
         val server = _state.value.server ?: return
         if (awaitingNetwork && !userStopped && _state.value.stage == Stage.IDLE) {
             awaitingNetwork = false

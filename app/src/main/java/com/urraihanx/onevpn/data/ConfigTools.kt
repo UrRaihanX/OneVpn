@@ -224,8 +224,8 @@ object ConfigTools {
             out.add(line)
         }
         out.add("connect-timeout $connectTimeoutSec")
-        if (useProxy && proxy != null) {
-            when (proxy.type) {
+        if (useProxy) {
+            when (proxy!!.type) {
                 com.urraihanx.onevpn.data.ProxyType.HTTP -> {
                     out.add("http-proxy ${proxy.host} ${proxy.port}")
                     if (proxy.user.isNotEmpty()) {
