@@ -139,7 +139,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                                     .border(if (selected) 3.dp else 1.dp, ring, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF04101C))
+                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Ov.onAccent)
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(option.label, color = if (selected) Ov.text else Ov.faint, style = MaterialTheme.typography.labelSmall)
