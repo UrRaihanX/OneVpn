@@ -40,7 +40,7 @@ fun themedField(): androidx.compose.material3.TextFieldColors = OutlinedTextFiel
     focusedTextColor = Ov.text,
     unfocusedTextColor = Ov.text,
     focusedBorderColor = Ov.accent,
-    unfocusedBorderColor = Ov.line,
+    unfocusedBorderColor = Ov.faint,
     focusedLabelColor = Ov.accent,
     unfocusedLabelColor = Ov.dim,
     errorBorderColor = Ov.alert,
@@ -58,6 +58,7 @@ private fun AppDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = OvShape.xl,
         containerColor = Ov.surface,
         titleContentColor = Ov.text,
         textContentColor = Ov.dim,
@@ -92,13 +93,14 @@ fun AppSheet(
         sheetState = sheetState,
         containerColor = Ov.surface,
         contentColor = Ov.text,
-        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+        scrimColor = Ov.scrim,
+        shape = OvShape.sheet,
     ) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Text(
                 title,
                 color = Ov.text,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             )
             Column(Modifier.verticalScroll(rememberScrollState())) { content(close) }

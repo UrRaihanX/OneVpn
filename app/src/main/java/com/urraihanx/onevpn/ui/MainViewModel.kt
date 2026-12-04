@@ -144,6 +144,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeMessage() = _list.update { it.copy(message = null) }
 
+    fun finishOnboarding() = settings.update { it.copy(onboardingDone = true) }
+
     // ---- ping and Smart Fastest ------------------------------------------
 
     /** TCP-pings every server in batches of 4 and stores the result in the list. */

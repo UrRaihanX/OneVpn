@@ -76,7 +76,7 @@ val LocalHaptic = staticCompositionLocalOf<() -> Unit> { {} }
 @Composable
 private fun ms(base: Int): Int = if (LocalAnimations.current) base else 0
 
-private val CardShape = RoundedCornerShape(20.dp)
+private val CardShape = RoundedCornerShape(Corner.lg)
 
 // ---- page chrome ------------------------------------------------------------
 
@@ -101,9 +101,9 @@ fun PageHeader(title: String, onBack: (() -> Unit)?) {
 @Composable
 fun SectionLabel(text: String) {
     Text(
-        text.uppercase(),
+        text,
         color = Ov.accent,
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelLarge,
         modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp),
     )
 }
@@ -164,9 +164,9 @@ fun IconTile(icon: ImageVector, size: Int = 42) {
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(OvShape.md)
             .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.10f))))
-            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
+            .border(1.dp, accent.copy(alpha = 0.28f), OvShape.md),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size((size * 0.52f).dp))

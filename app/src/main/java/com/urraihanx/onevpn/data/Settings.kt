@@ -68,6 +68,8 @@ data class Prefs(
     val autoReconnect: Boolean = true,
     val favorites: Set<String> = emptySet(),
     val lastSyncMillis: Long = 0L,
+    /** True once the first-run intro was finished or skipped. */
+    val onboardingDone: Boolean = false,
 
     // Protocol
     val vpnPreference: VpnPreference = VpnPreference.AUTO,
@@ -181,7 +183,12 @@ class Settings(context: Context) {
 
     /** Back to factory settings. Keeps the selected server, favorites and last sync time. */
     fun resetToDefaults() = update {
-        Prefs(selectedId = it.selectedId, favorites = it.favorites, lastSyncMillis = it.lastSyncMillis)
+        Prefs(
+            selectedId = it.selectedId,
+            favorites = it.favorites,
+            lastSyncMillis = it.lastSyncMillis,
+            onboardingDone = it.onboardingDone,
+        )
     }
 
     private fun load(): Prefs = Prefs(
@@ -189,6 +196,8 @@ class Settings(context: Context) {
         autoReconnect = sp.getBoolean("auto_reconnect", true),
         favorites = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet(),
         lastSyncMillis = sp.getLong("last_sync", 0L),
+        // Installs that predate the intro already have these keys, so they never see it.
+        onboardingDone = sp.getBoolean("onboarding_done", sp.contains("last_sync") || sp.contains("selected_id")),
         vpnPreference = enumOf(sp.getString("vpn_pref", null), VpnPreference.AUTO),
         transportPreference = enumOf(sp.getString("transport_pref", null), TransportPreference.AUTO),
 
@@ -244,6 +253,7 @@ class Settings(context: Context) {
             .putBoolean("auto_reconnect", p.autoReconnect)
             .putStringSet("favorites", p.favorites.toSet())
             .putLong("last_sync", p.lastSyncMillis)
+            .putBoolean("onboarding_done", p.onboardingDone)
             .putString("vpn_pref", p.vpnPreference.name)
             .putString("transport_pref", p.transportPreference.name)
 
