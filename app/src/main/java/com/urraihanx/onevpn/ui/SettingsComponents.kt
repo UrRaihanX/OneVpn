@@ -74,7 +74,7 @@ val LocalHaptic = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Milliseconds for a Settings animation, or 0 when motion is off (user setting or system "Remove animations"). */
 @Composable
-private fun ms(base: Int): Int = if (LocalAnimations.current) base else 0
+private fun ms(base: Int): Int = motionMs(base)
 
 private val CardShape = RoundedCornerShape(Corner.lg)
 
@@ -86,7 +86,7 @@ fun PageHeader(title: String, onBack: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = if (onBack == null) 20.dp else 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            .padding(start = if (onBack == null) 20.dp else 8.dp, end = Space.lg, top = Space.md, bottom = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -104,7 +104,7 @@ fun SectionLabel(text: String) {
         text,
         color = Ov.accent,
         style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = Space.xl, top = Space.xl, bottom = Space.sm),
     )
 }
 
@@ -116,7 +116,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Space.lg)
             .clip(CardShape)
             .background(Brush.verticalGradient(listOf(top, bottom)))
             .border(BorderStroke(1.dp, Ov.line), CardShape),
@@ -128,7 +128,7 @@ fun RowDivider() {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp)
+            .padding(start = Space.lg)
             .height(1.dp)
             .background(Ov.line.copy(alpha = 0.7f)),
     )
@@ -140,7 +140,7 @@ fun Hint(text: String, modifier: Modifier = Modifier) {
         text,
         color = Ov.faint,
         style = MaterialTheme.typography.bodySmall,
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = Space.xl, vertical = Space.sm),
     )
 }
 
@@ -150,8 +150,8 @@ fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
     val animate = LocalAnimations.current
     AnimatedVisibility(
         visible = visible,
-        enter = if (animate) expandVertically(tween(220)) + fadeIn(tween(220)) else EnterTransition.None,
-        exit = if (animate) shrinkVertically(tween(180)) + fadeOut(tween(120)) else ExitTransition.None,
+        enter = if (animate) expandVertically(tween(ms(Motion.base))) + fadeIn(tween(ms(Motion.base))) else EnterTransition.None,
+        exit = if (animate) shrinkVertically(tween(ms(Motion.fast))) + fadeOut(tween(ms(Motion.fast))) else ExitTransition.None,
     ) { content() }
 }
 
@@ -178,21 +178,21 @@ fun IconTile(icon: ImageVector, size: Int = 42) {
 fun CategoryCard(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(ms(120)), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, tween(ms(Motion.fast)), label = "press")
     Row(
         Modifier
-            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .padding(horizontal = Space.lg, vertical = Space.xs)
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CardShape)
             .background(Brush.verticalGradient(listOf(Ov.surface, lerp(Ov.surface, Ov.raised, 0.45f))))
             .border(BorderStroke(1.dp, Ov.line), CardShape)
             .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconTile(icon)
-        Spacer(Modifier.size(14.dp))
+        Spacer(Modifier.size(Space.md))
         Column(Modifier.weight(1f)) {
             Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
             Text(summary, color = Ov.dim, style = MaterialTheme.typography.bodySmall)
@@ -207,11 +207,11 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Un
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconTile(icon, size = 38)
-        Spacer(Modifier.size(14.dp))
+        Spacer(Modifier.size(Space.md))
         Column(Modifier.weight(1f)) {
             Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, color = Ov.dim, style = MaterialTheme.typography.bodySmall)
@@ -225,7 +225,7 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Un
 /** Decorative switch. The row around it carries the toggle semantics. */
 @Composable
 fun PremiumSwitch(checked: Boolean, enabled: Boolean = true) {
-    val progress by animateFloatAsState(if (checked) 1f else 0f, tween(ms(180)), label = "switch")
+    val progress by animateFloatAsState(if (checked) 1f else 0f, tween(ms(Motion.fast)), label = "switch")
     val track = lerp(Ov.raised, Ov.accent, progress).copy(alpha = if (enabled) 1f else 0.45f)
     val edge = lerp(Ov.line, Ov.accent, progress)
     val thumb = lerp(Ov.dim, Ov.onAccent, progress)
@@ -265,14 +265,14 @@ fun SwitchRow(
                 role = Role.Switch,
                 onValueChange = { haptic(); onChange(it) },
             )
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = if (enabled) Ov.text else Ov.faint, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.size(14.dp))
+        Spacer(Modifier.size(Space.md))
         PremiumSwitch(checked, enabled)
     }
 }
@@ -284,7 +284,7 @@ fun ChoiceRow(title: String, subtitle: String?, selected: Boolean, onClick: () -
     val haptic = LocalHaptic.current
     val tint by animateColorAsState(
         if (selected) Ov.accent.copy(alpha = 0.10f) else Color.Transparent,
-        tween(ms(160)),
+        tween(ms(Motion.fast)),
         label = "choice",
     )
     Row(
@@ -292,16 +292,16 @@ fun ChoiceRow(title: String, subtitle: String?, selected: Boolean, onClick: () -
             .fillMaxWidth()
             .background(tint)
             .selectable(selected = selected, role = Role.RadioButton, onClick = { haptic(); onClick() })
-            .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = Space.sm, end = Space.lg, top = Space.xs, bottom = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(
             selected = selected,
             onClick = null,
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(Space.md),
             colors = RadioButtonDefaults.colors(selectedColor = Ov.accent, unselectedColor = Ov.dim),
         )
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
             Text(title, color = if (selected) Ov.text else Ov.dim, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) {
                 Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
@@ -317,7 +317,7 @@ fun ValueRow(title: String, value: String, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -334,14 +334,14 @@ fun StatRow(title: String, subtitle: String, value: String) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(Space.md))
         Text(value, color = Ov.accent, style = MaterialTheme.typography.titleMedium)
     }
 }
@@ -364,20 +364,20 @@ fun ActionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall)
             Text(status, color = statusColor, style = MaterialTheme.typography.bodySmall)
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(Space.md))
         val mode = when {
             busy -> 1
             done -> 2
             else -> 0
         }
-        Crossfade(targetState = mode, animationSpec = tween(ms(160)), label = "action") { m ->
+        Crossfade(targetState = mode, animationSpec = tween(ms(Motion.fast)), label = "action") { m ->
             when (m) {
                 1 -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Ov.accent, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
@@ -404,10 +404,10 @@ fun PillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
         color = if (enabled) Ov.accent else Ov.faint,
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(OvShape.md)
             .background(if (enabled) Ov.accent.copy(alpha = 0.14f) else Ov.raised)
             .clickable(enabled = enabled, role = Role.Button) { haptic(); onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = Space.lg, vertical = Space.md + Space.xs),
     )
 }
 
@@ -423,15 +423,15 @@ fun CollapsibleSection(
 ) {
     var expanded by rememberSaveable(title) { mutableStateOf(startExpanded) }
     val haptic = LocalHaptic.current
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(ms(220)), label = "chevron")
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(ms(Motion.base)), label = "chevron")
     val stateText = stringResource(if (expanded) R.string.cd_expanded else R.string.cd_collapsed)
-    Panel(modifier.padding(top = 18.dp)) {
+    Panel(modifier.padding(top = Space.lg)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .semantics { stateDescription = stateText }
                 .clickable(role = Role.Button) { haptic(); expanded = !expanded }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = Space.lg, vertical = Space.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, color = Ov.text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -445,8 +445,8 @@ fun CollapsibleSection(
         val animate = LocalAnimations.current
         AnimatedVisibility(
             visible = expanded,
-            enter = if (animate) expandVertically(tween(240)) + fadeIn(tween(240)) else EnterTransition.None,
-            exit = if (animate) shrinkVertically(tween(200)) + fadeOut(tween(120)) else ExitTransition.None,
+            enter = if (animate) expandVertically(tween(ms(Motion.base))) + fadeIn(tween(ms(Motion.base))) else EnterTransition.None,
+            exit = if (animate) shrinkVertically(tween(ms(Motion.fast))) + fadeOut(tween(ms(Motion.fast))) else ExitTransition.None,
         ) {
             Column {
                 RowDivider()
@@ -462,15 +462,15 @@ fun CollapsibleSection(
 @Composable
 fun ReconnectBanner(visible: Boolean, onReconnect: () -> Unit) {
     Reveal(visible) {
-        val shape = RoundedCornerShape(16.dp)
+        val shape = OvShape.lg
         Row(
             Modifier
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = Space.lg, vertical = Space.sm)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(Ov.amber.copy(alpha = 0.14f))
                 .border(1.dp, Ov.amber.copy(alpha = 0.55f), shape)
-                .padding(14.dp),
+                .padding(Space.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -481,16 +481,16 @@ fun ReconnectBanner(visible: Boolean, onReconnect: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Spacer(Modifier.size(10.dp))
+            Spacer(Modifier.size(Space.sm))
             Text(
                 stringResource(R.string.reconnect),
                 color = Ov.onAccent,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(OvShape.md)
                     .background(Ov.amber)
                     .clickable(role = Role.Button, onClick = onReconnect)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = Space.lg, vertical = Space.md + Space.xs),
             )
         }
     }

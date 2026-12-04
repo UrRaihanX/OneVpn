@@ -96,12 +96,12 @@ fun AppSheet(
         scrimColor = Ov.scrim,
         shape = OvShape.sheet,
     ) {
-        Column(Modifier.padding(bottom = 16.dp)) {
+        Column(Modifier.padding(bottom = Space.lg)) {
             Text(
                 title,
                 color = Ov.text,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = Space.xxl, end = Space.xxl, bottom = Space.sm),
             )
             Column(Modifier.verticalScroll(rememberScrollState())) { content(close) }
         }
@@ -135,9 +135,9 @@ fun InfoSheet(title: String, body: String, onDismiss: () -> Unit) {
             body,
             color = Ov.dim,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.xs),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Space.sm))
     }
 }
 
@@ -222,7 +222,7 @@ fun MtuDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = themedField(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
                 )
             }
         }
@@ -283,7 +283,7 @@ fun PinSetupDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Uni
                 stringResource(R.string.pin_forgot_warning),
                 color = Ov.amber,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = Space.sm),
             )
         }
     }
@@ -300,6 +300,6 @@ fun PinField(value: String, error: Boolean, label: String, onChange: (String) ->
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         colors = themedField(),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
     )
 }

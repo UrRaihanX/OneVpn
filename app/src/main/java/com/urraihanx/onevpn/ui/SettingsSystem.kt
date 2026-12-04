@@ -9,7 +9,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
@@ -117,9 +116,9 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             RowDivider()
             ValueRow(stringResource(R.string.language_title), languageLabel(prefs.language)) { dialog = "language" }
             RowDivider()
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md)) {
                 Text(stringResource(R.string.accent_title), color = Ov.text, style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Space.md))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     for (option in accentOptions) {
                         val selected = option.key == prefs.accent
@@ -128,7 +127,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(OvShape.md)
                                 .selectable(selected = selected, role = Role.RadioButton) { vm.setAccent(option.key) }
                                 .padding(horizontal = 2.dp, vertical = 2.dp),
                         ) {
@@ -141,7 +140,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             ) {
                                 if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Ov.onAccent)
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(Space.xs))
                             Text(option.label, color = if (selected) Ov.text else Ov.faint, style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -211,7 +210,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             }
         }
         if (Build.VERSION.SDK_INT < 33) Hint(stringResource(R.string.tile_manual_hint))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     when (dialog) {
@@ -325,7 +324,7 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
                 done = checkDone,
             ) { vm.checkForUpdates() }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     when (confirm) {
@@ -405,10 +404,10 @@ fun AboutPage(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(R.string.sec_about), onBack)
 
-        Panel(Modifier.padding(top = 8.dp)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Panel(Modifier.padding(top = Space.sm)) {
+            Row(Modifier.padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Icons.Filled.Security, size = 52)
-                Spacer(Modifier.size(14.dp))
+                Spacer(Modifier.size(Space.md))
                 Column {
                     Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -461,7 +460,7 @@ fun AboutPage(
                 stringResource(R.string.reset_action),
             ) { dialog = "reset" }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     when (dialog) {
@@ -543,7 +542,7 @@ fun LogsPage(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.log_viewer), onBack)
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(onClick = {
@@ -559,7 +558,7 @@ fun LogsPage(onBack: () -> Unit) {
             OutlinedButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.clear), color = Ov.alert) }
         }
         Row(
-            Modifier.fillMaxWidth().clickable { follow = !follow }.padding(horizontal = 20.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().clickable { follow = !follow }.padding(horizontal = Space.xl, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.logs_follow), color = Ov.dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -570,7 +569,7 @@ fun LogsPage(onBack: () -> Unit) {
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = Space.md),
             ) {
                 items(lines.size) { i ->
                     val line = lines[i]

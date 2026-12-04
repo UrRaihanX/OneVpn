@@ -196,7 +196,7 @@ private fun Hub(prefs: Prefs, onPage: (SettingsPage) -> Unit, vm: SettingsViewMo
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(R.string.tab_settings), onBack = null)
         ReconnectBanner(pending, vm::reconnectNow)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Space.xs))
 
         CategoryCard(Icons.Filled.Tune, stringResource(R.string.sec_connection), connectionSummary(prefs)) { onPage(SettingsPage.CONNECTION) }
         CategoryCard(Icons.Filled.Security, stringResource(R.string.sec_security), securitySummary(prefs)) { onPage(SettingsPage.SECURITY) }
@@ -206,7 +206,7 @@ private fun Hub(prefs: Prefs, onPage: (SettingsPage) -> Unit, vm: SettingsViewMo
         CategoryCard(Icons.Filled.Info, stringResource(R.string.sec_about), stringResource(R.string.sec_about_summary, BuildConfig.VERSION_NAME)) {
             onPage(SettingsPage.ABOUT)
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 }
 
@@ -344,7 +344,7 @@ private fun ConnectionPage(prefs: Prefs, vm: SettingsViewModel, onPage: (Setting
             ValueRow(stringResource(R.string.smart_selection), selectionLabel(prefs.serverSelection)) { dialog = "selection" }
         }
         Hint(stringResource(R.string.smart_selection_hint))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     when (dialog) {
@@ -432,7 +432,7 @@ private fun TrustedWifiPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> U
             prefs.trustedSsids.sorted().forEachIndexed { i, ssid ->
                 if (i > 0) RowDivider()
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(ssid, color = Ov.text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -443,8 +443,8 @@ private fun TrustedWifiPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> U
             }
         }
 
-        Panel(Modifier.padding(top = 12.dp)) {
-            Column(Modifier.padding(16.dp)) {
+        Panel(Modifier.padding(top = Space.md)) {
+            Column(Modifier.padding(Space.lg)) {
                 Button(
                     onClick = {
                         val ssid = vm.currentSsid()
@@ -453,14 +453,14 @@ private fun TrustedWifiPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> U
                     colors = ButtonDefaults.buttonColors(containerColor = Ov.accent, contentColor = Ov.onAccent),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.trusted_add_current), style = MaterialTheme.typography.labelLarge) }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Space.sm))
                 androidx.compose.material3.OutlinedButton(
                     onClick = { adding = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.trusted_add_name), color = Ov.text, style = MaterialTheme.typography.labelLarge) }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     if (adding) {
@@ -564,7 +564,7 @@ private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsP
                 ValueRow(stringResource(R.string.change_pin), stringResource(R.string.change_pin_desc)) { dialog = "pin_verify_change" }
             } }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     when (dialog) {

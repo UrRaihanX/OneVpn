@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -72,7 +71,7 @@ fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> U
         PageHeader(stringResource(R.string.sec_network), onBack)
         ReconnectBanner(pending, vm::reconnectNow)
 
-        Panel(Modifier.padding(top = 8.dp)) {
+        Panel(Modifier.padding(top = Space.sm)) {
             NavRow(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.split_title), splitSummary(prefs)) { onPage(SettingsPage.SPLIT) }
             RowDivider()
             NavRow(Icons.Filled.VpnKey, stringResource(R.string.proxy_title), proxySummary(prefs)) { onPage(SettingsPage.PROXY) }
@@ -95,7 +94,7 @@ fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> U
                 if (prefs.mtu == 0) stringResource(R.string.mtu_auto) else "${prefs.mtu}",
             ) { dialog = "mtu" }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 
     if (dialog == "mtu") MtuDialog(prefs.mtu, onSave = vm::setMtu, onDismiss = { dialog = null })
@@ -149,10 +148,10 @@ fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
         PageHeader(stringResource(R.string.dns_title), onBack)
         ReconnectBanner(pending, vm::reconnectNow)
 
-        Panel(Modifier.padding(top = 8.dp)) {
-            Column(Modifier.padding(16.dp)) {
+        Panel(Modifier.padding(top = Space.sm)) {
+            Column(Modifier.padding(Space.lg)) {
                 Text(stringResource(R.string.dns_active).uppercase(), color = Ov.accent, style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Space.xs))
                 Text(
                     if (active.isEmpty()) stringResource(R.string.dns_using_server) else active.joinToString("   "),
                     color = Ov.text,
@@ -190,12 +189,12 @@ fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
         }
 
         Reveal(editingCustom) {
-            Panel(Modifier.padding(top = 12.dp)) {
-                Column(Modifier.padding(16.dp)) {
+            Panel(Modifier.padding(top = Space.md)) {
+                Column(Modifier.padding(Space.lg)) {
                     DnsField(stringResource(R.string.dns_primary), "1.1.1.1", primary, primary.isNotBlank() && !primaryOk) { primary = it }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.sm))
                     DnsField(stringResource(R.string.dns_secondary), "1.0.0.1", secondary, secondary.isNotBlank() && !secondaryOk) { secondary = it }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(Space.md))
                     Button(
                         onClick = { vm.applyCustomDns(primary, secondary) },
                         enabled = canSave,
@@ -207,7 +206,7 @@ fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             stringResource(R.string.dns_invalid),
                             color = Ov.alert,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = Space.sm),
                         )
                     }
                 }
@@ -215,7 +214,7 @@ fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
         }
 
         Hint(stringResource(R.string.dns_hint))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 }
 
@@ -228,7 +227,7 @@ private fun DnsField(label: String, hint: String, value: String, error: Boolean,
         isError = error,
         label = { Text(label) },
         placeholder = { Text(hint, color = Ov.faint) },
-        shape = RoundedCornerShape(12.dp),
+        shape = OvShape.md,
         colors = themedField(),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -264,8 +263,8 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
         }
 
         Reveal(type != ProxyType.NONE) {
-            Panel(Modifier.padding(top = 12.dp)) {
-                Column(Modifier.padding(16.dp)) {
+            Panel(Modifier.padding(top = Space.md)) {
+                Column(Modifier.padding(Space.lg)) {
                     OutlinedTextField(
                         value = host,
                         onValueChange = { host = it.filter { c -> !c.isWhitespace() } },
@@ -275,7 +274,7 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         colors = themedField(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(Space.sm))
                     OutlinedTextField(
                         value = port,
                         onValueChange = { port = it.filter(Char::isDigit).take(5) },
@@ -287,7 +286,7 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (type == ProxyType.HTTP) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(Space.sm))
                         OutlinedTextField(
                             value = user,
                             onValueChange = { user = it },
@@ -296,7 +295,7 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             colors = themedField(),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(Space.sm))
                         OutlinedTextField(
                             value = pass,
                             onValueChange = { pass = it },
@@ -311,8 +310,8 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             }
         }
 
-        Panel(Modifier.padding(top = 12.dp)) {
-            Column(Modifier.padding(16.dp)) {
+        Panel(Modifier.padding(top = Space.md)) {
+            Column(Modifier.padding(Space.lg)) {
                 Button(
                     onClick = { vm.saveProxy(type, host, portNum ?: 0, user, pass) },
                     enabled = canSave,
@@ -322,7 +321,7 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             }
         }
         Hint(stringResource(R.string.proxy_hint))
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Space.xxl))
     }
 }
 
@@ -346,11 +345,11 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             .sortedWith(compareByDescending<AppInfo> { it.packageName in prefs.splitApps }.thenBy { it.label.lowercase() })
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xxl)) {
         item { PageHeader(stringResource(R.string.split_title), onBack) }
         item { ReconnectBanner(pending, vm::reconnectNow) }
         item {
-            Panel(Modifier.padding(top = 8.dp)) {
+            Panel(Modifier.padding(top = Space.sm)) {
                 ChoiceRow(stringResource(R.string.off), stringResource(R.string.split_off_desc), prefs.splitMode == SplitMode.OFF) { vm.setSplitMode(SplitMode.OFF) }
                 RowDivider()
                 ChoiceRow(stringResource(R.string.split_bypass), stringResource(R.string.split_bypass_desc), prefs.splitMode == SplitMode.BYPASS) { vm.setSplitMode(SplitMode.BYPASS) }
@@ -364,7 +363,7 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
         } else {
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth().padding(start = Space.xl, end = Space.md, top = Space.lg, bottom = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -397,7 +396,7 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = OvShape.md,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Ov.text,
                         unfocusedTextColor = Ov.text,
@@ -407,12 +406,12 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         unfocusedBorderColor = Ov.line,
                         cursorColor = Ov.accent,
                     ),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs),
                 )
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().clickable { showSystem = !showSystem }.padding(horizontal = 20.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().clickable { showSystem = !showSystem }.padding(horizontal = Space.xl, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.split_show_system), color = Ov.dim, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -421,7 +420,7 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
             }
             if (appsState.loading) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().padding(Space.xxxl), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Ov.accent, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                     }
                 }
@@ -439,11 +438,11 @@ fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 @Composable
 private fun AppRow(app: AppInfo, checked: Boolean, onToggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = Space.lg, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(40.dp))
-        Spacer(Modifier.size(14.dp))
+        Spacer(Modifier.size(Space.md))
         Column(Modifier.weight(1f)) {
             Text(app.label, color = Ov.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(app.packageName, color = Ov.faint, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
