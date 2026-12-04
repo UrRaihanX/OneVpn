@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -131,7 +133,13 @@ fun AppRoot(
     ) { padding ->
         AnimatedContent(
             targetState = tab,
-            transitionSpec = { fadeIn(tween(tabIn)) togetherWith fadeOut(tween(tabOut)) },
+            transitionSpec = {
+                // Small slide toward the tapped tab, so the swap reads as sideways movement.
+                val dir = if (targetState > initialState) 1 else -1
+                val shift = if (tabIn == 0) 0 else 1
+                (fadeIn(tween(tabIn, easing = Motion.enter)) + slideInHorizontally(tween(tabIn, easing = Motion.enter)) { dir * shift * it / 16 }) togetherWith
+                    (fadeOut(tween(tabOut, easing = Motion.exit)) + slideOutHorizontally(tween(tabOut, easing = Motion.exit)) { -dir * shift * it / 16 })
+            },
             label = "tabs",
             modifier = Modifier
                 .fillMaxSize()
