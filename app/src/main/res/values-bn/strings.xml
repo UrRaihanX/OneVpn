@@ -311,7 +311,7 @@
     <string name="total_bytes">মোট %1$s</string>
     <string name="dismiss">বন্ধ করুন</string>
     <string name="retry">আবার চেষ্টা</string>
-    <string name="favorites_only">★ ফেভারিট</string>
+    <string name="favorites_only">ফেভারিট</string>
     <string name="search_locations">লোকেশন খুঁজুন</string>
     <string name="cd_test_latency">ল্যাটেন্সি পরীক্ষা</string>
     <string name="cd_refresh_servers">সার্ভার রিফ্রেশ</string>
@@ -344,4 +344,88 @@
     <string name="licenses_body">OneVPN এই ওপেন-সোর্স প্রজেক্টগুলো দিয়ে তৈরি।\n\nAndroidX, Jetpack Compose, Kotlin ও kotlinx লাইব্রেরি: Apache License 2.0\n\nOkHttp: Apache License 2.0\n\nWireGuard টানেল লাইব্রেরি: Apache License 2.0\n\nOpenVPN ইঞ্জিন, ics-openvpn-এর একটি ফর্ক: GNU GPL সংস্করণ ২\n\nJetBrains Mono ফন্ট: SIL Open Font License 1.1\n\nপূর্ণ লাইসেন্স পাঠ প্রতিটি প্রজেক্টের নিজস্ব রিপোজিটরিতে আছে।</string>
     <string name="project_title">GitHub-এ প্রজেক্ট</string>
     <string name="project_desc">সোর্স কোড, রিলিজ ও ইস্যু</string>
+
+    <!-- Phase 3: connection state -->
+    <string name="status_not_protected">সুরক্ষিত নয়</string>
+    <string name="status_preparing">প্রস্তুত হচ্ছে</string>
+    <string name="status_connecting">সংযোগ হচ্ছে</string>
+    <string name="status_authenticating">যাচাই হচ্ছে</string>
+    <string name="status_reconnecting">আবার সংযোগ হচ্ছে</string>
+    <string name="status_protected">সুরক্ষিত</string>
+    <string name="status_disconnecting">বিচ্ছিন্ন হচ্ছে</string>
+    <string name="status_hint_idle">সংযোগ করতে শিল্ডে ট্যাপ করুন</string>
+    <string name="status_hint_connected">আপনার ট্রাফিক এনক্রিপ্টেড</string>
+    <string name="no_server_selected">কোনো সার্ভার বাছা হয়নি</string>
+    <string name="pick_a_server">লোকেশন বেছে নিন</string>
+    <string name="quick_connect">দ্রুত সংযোগ</string>
+    <string name="quick_connect_with">দ্রুত সংযোগ (%1$s)</string>
+    <string name="connect">সংযোগ করুন</string>
+    <string name="cd_connected">সংযুক্ত</string>
+    <!-- Phase 3: details and statistics -->
+    <string name="stats_title">সংযোগের বিবরণ</string>
+    <string name="stat_download">ডাউনলোড</string>
+    <string name="stat_upload">আপলোড</string>
+    <string name="stat_duration">সংযুক্ত সময়</string>
+    <string name="stat_protocol">প্রটোকল</string>
+    <string name="stat_server">সার্ভার</string>
+    <string name="stat_ping">ল্যাটেন্সি</string>
+    <string name="stat_downloaded">ডাউনলোড হয়েছে</string>
+    <string name="stat_uploaded">আপলোড হয়েছে</string>
+    <string name="stats_collecting">নমুনা সংগ্রহ হচ্ছে…</string>
+    <string name="stats_idle">লাইভ স্পিড এখানে দেখা যাবে</string>
+    <string name="view_details">বিবরণ</string>
+    <!-- Phase 3: locations -->
+    <plurals name="servers_count">
+        <item quantity="one">%1$dটি সার্ভার</item>
+        <item quantity="other">%1$dটি সার্ভার</item>
+    </plurals>
+    <plurals name="countries_count">
+        <item quantity="one">%1$dটি দেশ</item>
+        <item quantity="other">%1$dটি দেশ</item>
+    </plurals>
+    <string name="locations_summary">%2$s জুড়ে %1$s</string>
+    <string name="loc_back">দেশের তালিকায় ফিরুন</string>
+    <string name="fav_group">ফেভারিট</string>
+    <string name="fastest_ping">সবচেয়ে দ্রুত %1$d ms</string>
+    <string name="server_details">সার্ভারের বিবরণ</string>
+    <string name="detail_location">লোকেশন</string>
+    <string name="detail_host">হোস্ট</string>
+    <string name="detail_protocol">প্রটোকল</string>
+    <string name="detail_transport">ট্রান্সপোর্ট</string>
+    <string name="detail_port">পোর্ট</string>
+    <string name="detail_latency">ল্যাটেন্সি</string>
+    <string name="detail_source">সোর্স</string>
+    <string name="fav_add">ফেভারিটে যোগ করুন</string>
+    <string name="fav_remove">ফেভারিট থেকে সরান</string>
+    <string name="remove_profile">এই প্রোফাইল সরান</string>
+    <string name="empty_loading">সার্ভার লোড হচ্ছে…</string>
+    <string name="empty_none_title">এখনো কোনো সার্ভার নেই</string>
+    <string name="empty_none_body">তালিকা রিফ্রেশ করুন, অথবা সেটিংসে প্রোফাইল ইমপোর্ট করুন।</string>
+    <string name="empty_fav_title">এখনো কোনো ফেভারিট নেই</string>
+    <string name="empty_fav_body">সার্ভারে তারকা ট্যাপ করলে এখানে সেভ হবে।</string>
+    <string name="empty_filter_title">কিছু মেলেনি</string>
+    <string name="empty_filter_body">অন্য কিছু খুঁজুন বা ফিল্টার সরান।</string>
+    <string name="action_refresh">সার্ভার রিফ্রেশ</string>
+    <string name="filter_all">সব</string>
+    <string name="filter_any">যেকোনো</string>
+    <!-- Phase 3: activity -->
+    <string name="activity_title">অ্যাক্টিভিটি</string>
+    <string name="activity_sessions">সেশন</string>
+    <string name="activity_total_time">মোট সময়</string>
+    <string name="activity_data">ডেটা</string>
+    <string name="activity_empty_title">এখনো কোনো সেশন নেই</string>
+    <string name="activity_empty_body">একবার সংযোগ করলে ইতিহাস এখানে দেখা যাবে।</string>
+    <!-- Phase 3: onboarding and lock -->
+    <string name="ob_skip">বাদ দিন</string>
+    <string name="ob_next">পরের</string>
+    <string name="ob_start">শুরু করুন</string>
+    <string name="ob1_title">ডিফল্টভাবেই প্রাইভেট</string>
+    <string name="ob1_body">OneVPN আপনার সংযোগ এনক্রিপ্ট করে, তাই নেটওয়ার্ক বা অ্যাপ দেখতে পায় না আপনি কী করছেন।</string>
+    <string name="ob2_title">এক ট্যাপে সংযোগ</string>
+    <string name="ob2_body">সবচেয়ে দ্রুত সার্ভারে যেতে শিল্ডে ট্যাপ করুন, অথবা নিজে যেকোনো দেশ বেছে নিন।</string>
+    <string name="ob3_title">দুটি ছোট অনুমতি</string>
+    <string name="ob3_body">প্রথমবার সংযোগ করার সময় Android একবার VPN সংযোগের অনুমতি চাইবে, সংযোগ করতে এটি দিতেই হবে। নোটিফিকেশনে স্ট্যাটাস ও Disconnect বাটন দেখায়, সেটি না দিলেও চলবে।</string>
+    <string name="ob_page_of">পৃষ্ঠা %1$d, মোট %2$d</string>
+    <string name="pin_delete">শেষ অঙ্ক মুছুন</string>
+    <string name="pin_entered">%1$dটি অঙ্ক দেওয়া হয়েছে</string>
 </resources>

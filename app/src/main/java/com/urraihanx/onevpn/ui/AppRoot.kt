@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,6 +15,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,6 +38,7 @@ import com.urraihanx.onevpn.R
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.SessionRecord
@@ -72,12 +77,26 @@ fun AppRoot(
     BackHandler(enabled = tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB) {
         settingsPage = settingsPage.back()
     }
-    BackHandler(enabled = tab != Tab.HOME.ordinal && !(tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB)) {
+    val openCountry = list.expandedCountry
+    val countryOpen = tab == Tab.LOCATIONS.ordinal && openCountry != null && list.query.isBlank()
+    BackHandler(
+        enabled = tab != Tab.HOME.ordinal &&
+            !(tab == Tab.SETTINGS.ordinal && settingsPage != SettingsPage.HUB) &&
+            !countryOpen,
+    ) {
         tab = Tab.HOME.ordinal
     }
+    // Back from a country's server list returns to the country list.
+    BackHandler(enabled = countryOpen) {
+        openCountry?.let { vm.toggleCountry(it) }
+    }
 
+    val palette = LocalPalette.current
+    val tabIn = motionMs(Motion.base)
+    val tabOut = motionMs(Motion.fast)
+    Box(Modifier.fillMaxSize().background(Ov.bg).background(palette.backdrop())) {
     Scaffold(
-        containerColor = Ov.bg,
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar(containerColor = Ov.surface) {
@@ -88,12 +107,20 @@ fun AppRoot(
                             if (index == Tab.SETTINGS.ordinal && tab == index) settingsPage = SettingsPage.HUB
                             tab = index
                         },
-                        icon = { Icon(t.icon, contentDescription = stringResource(t.label)) },
+                        icon = {
+                            if (t == Tab.HOME && vpn.isConnected) {
+                                BadgedBox(badge = { Badge(containerColor = Ov.emerald) }) {
+                                    Icon(t.icon, contentDescription = stringResource(t.label))
+                                }
+                            } else {
+                                Icon(t.icon, contentDescription = stringResource(t.label))
+                            }
+                        },
                         label = { Text(stringResource(t.label), style = MaterialTheme.typography.labelSmall) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Ov.accent,
                             selectedTextColor = Ov.accent,
-                            indicatorColor = Ov.accent.copy(alpha = 0.16f),
+                            indicatorColor = Ov.accent.copy(alpha = Tint.medium),
                             unselectedIconColor = Ov.faint,
                             unselectedTextColor = Ov.faint,
                         ),
@@ -104,7 +131,7 @@ fun AppRoot(
     ) { padding ->
         AnimatedContent(
             targetState = tab,
-            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+            transitionSpec = { fadeIn(tween(tabIn)) togetherWith fadeOut(tween(tabOut)) },
             label = "tabs",
             modifier = Modifier
                 .fillMaxSize()
@@ -124,5 +151,6 @@ fun AppRoot(
                 )
             }
         }
+    }
     }
 }

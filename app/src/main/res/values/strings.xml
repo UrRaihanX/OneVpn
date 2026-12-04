@@ -306,12 +306,12 @@
     <string name="msg_finding_server">Finding the best server…</string>
     <string name="msg_no_server">No reachable server found. Check your connection.</string>
     <string name="msg_protocol_fallback">Nothing reachable matched your protocol setting. Using the best server overall.</string>
-    <string name="live_session">LIVE SESSION</string>
-    <string name="history">HISTORY</string>
+    <string name="live_session">Live session</string>
+    <string name="history">History</string>
     <string name="total_bytes">total %1$s</string>
     <string name="dismiss">Dismiss</string>
     <string name="retry">Retry</string>
-    <string name="favorites_only">★ Favorites</string>
+    <string name="favorites_only">Favorites</string>
     <string name="search_locations">Search for locations</string>
     <string name="cd_test_latency">Test latency</string>
     <string name="cd_refresh_servers">Refresh servers</string>
@@ -344,4 +344,88 @@
     <string name="licenses_body">OneVPN is built with these open-source projects.\n\nAndroidX, Jetpack Compose, Kotlin and kotlinx libraries: Apache License 2.0\n\nOkHttp: Apache License 2.0\n\nWireGuard tunnel library: Apache License 2.0\n\nOpenVPN engine, a fork of ics-openvpn: GNU GPL version 2\n\nJetBrains Mono font: SIL Open Font License 1.1\n\nFull license texts are in each project\'s own repository.</string>
     <string name="project_title">Project on GitHub</string>
     <string name="project_desc">Source code, releases and issues</string>
+
+    <!-- Phase 3: connection state -->
+    <string name="status_not_protected">Not protected</string>
+    <string name="status_preparing">Preparing</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_authenticating">Authenticating</string>
+    <string name="status_reconnecting">Reconnecting</string>
+    <string name="status_protected">Protected</string>
+    <string name="status_disconnecting">Disconnecting</string>
+    <string name="status_hint_idle">Tap the shield to connect</string>
+    <string name="status_hint_connected">Your traffic is encrypted</string>
+    <string name="no_server_selected">No server selected</string>
+    <string name="pick_a_server">Choose a location</string>
+    <string name="quick_connect">Quick connect</string>
+    <string name="quick_connect_with">Quick connect (%1$s)</string>
+    <string name="connect">Connect</string>
+    <string name="cd_connected">Connected</string>
+    <!-- Phase 3: details and statistics -->
+    <string name="stats_title">Connection details</string>
+    <string name="stat_download">Download</string>
+    <string name="stat_upload">Upload</string>
+    <string name="stat_duration">Time connected</string>
+    <string name="stat_protocol">Protocol</string>
+    <string name="stat_server">Server</string>
+    <string name="stat_ping">Latency</string>
+    <string name="stat_downloaded">Downloaded</string>
+    <string name="stat_uploaded">Uploaded</string>
+    <string name="stats_collecting">Collecting samples…</string>
+    <string name="stats_idle">Live speed appears here</string>
+    <string name="view_details">Details</string>
+    <!-- Phase 3: locations -->
+    <plurals name="servers_count">
+        <item quantity="one">%1$d server</item>
+        <item quantity="other">%1$d servers</item>
+    </plurals>
+    <plurals name="countries_count">
+        <item quantity="one">%1$d country</item>
+        <item quantity="other">%1$d countries</item>
+    </plurals>
+    <string name="locations_summary">%1$s in %2$s</string>
+    <string name="loc_back">Back to countries</string>
+    <string name="fav_group">Favorites</string>
+    <string name="fastest_ping">Fastest %1$d ms</string>
+    <string name="server_details">Server details</string>
+    <string name="detail_location">Location</string>
+    <string name="detail_host">Host</string>
+    <string name="detail_protocol">Protocol</string>
+    <string name="detail_transport">Transport</string>
+    <string name="detail_port">Port</string>
+    <string name="detail_latency">Latency</string>
+    <string name="detail_source">Source</string>
+    <string name="fav_add">Add to favorites</string>
+    <string name="fav_remove">Remove from favorites</string>
+    <string name="remove_profile">Remove this profile</string>
+    <string name="empty_loading">Loading servers…</string>
+    <string name="empty_none_title">No servers yet</string>
+    <string name="empty_none_body">Refresh the list, or import a profile in Settings.</string>
+    <string name="empty_fav_title">No favorites yet</string>
+    <string name="empty_fav_body">Tap the star on a server to save it here.</string>
+    <string name="empty_filter_title">No matches</string>
+    <string name="empty_filter_body">Try a different search or clear a filter.</string>
+    <string name="action_refresh">Refresh servers</string>
+    <string name="filter_all">All</string>
+    <string name="filter_any">Any</string>
+    <!-- Phase 3: activity -->
+    <string name="activity_title">Activity</string>
+    <string name="activity_sessions">Sessions</string>
+    <string name="activity_total_time">Total time</string>
+    <string name="activity_data">Data</string>
+    <string name="activity_empty_title">No sessions yet</string>
+    <string name="activity_empty_body">Connect once and your history shows up here.</string>
+    <!-- Phase 3: onboarding and lock -->
+    <string name="ob_skip">Skip</string>
+    <string name="ob_next">Next</string>
+    <string name="ob_start">Get started</string>
+    <string name="ob1_title">Private by default</string>
+    <string name="ob1_body">OneVPN encrypts your connection, so networks and apps cannot see what you do.</string>
+    <string name="ob2_title">Connect in one tap</string>
+    <string name="ob2_body">Tap the shield to join the fastest server, or pick any country yourself.</string>
+    <string name="ob3_title">Two quick permissions</string>
+    <string name="ob3_body">Android asks once to allow a VPN connection, and you need to accept it to connect. Notifications show your status and a Disconnect button. You can decline those.</string>
+    <string name="ob_page_of">Page %1$d of %2$d</string>
+    <string name="pin_delete">Delete last digit</string>
+    <string name="pin_entered">%1$d digits entered</string>
 </resources>

@@ -26,6 +26,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -68,8 +72,11 @@ fun ConnectDial(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 250.dp,
+    description: String = "",
 ) {
     val p = LocalPalette.current
+    val source = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(source, 0.96f)
     val animate = LocalAnimations.current
     val connected = stage == Stage.CONNECTED
     val busy = stage != Stage.IDLE && !connected
@@ -101,9 +108,15 @@ fun ConnectDial(
     Box(
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
+            .semantics { if (description.isNotEmpty()) contentDescription = description }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = source,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
