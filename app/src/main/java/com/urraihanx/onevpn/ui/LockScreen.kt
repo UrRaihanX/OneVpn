@@ -1,5 +1,7 @@
 package com.urraihanx.onevpn.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +68,16 @@ fun LockScreen(prefs: Prefs) {
     var wrong by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var lockout by remember { mutableIntStateOf(AppLock.lockoutSeconds()) }
+    val animate = LocalAnimations.current
+    val shake = remember { Animatable(0f) }
+    var wrongCount by remember { mutableIntStateOf(0) }
+
+    // Short side-to-side shake of the PIN dots on a wrong PIN. Skipped when motion is off.
+    LaunchedEffect(wrongCount) {
+        if (wrongCount > 0 && animate) {
+            for (x in floatArrayOf(-12f, 10f, -7f, 4f, 0f)) shake.animateTo(x, tween(Motion.instant / 2 + 20))
+        }
+    }
 
     val bioReady = prefs.appLockBiometric && AppLock.biometricAvailable(ctx)
     val showBio = { ctx.asFragmentActivity()?.let { AppLock.promptBiometric(it) { AppLock.unlock() } }; Unit }
@@ -89,6 +102,7 @@ fun LockScreen(prefs: Prefs) {
                 busy = false
                 if (!ok) {
                     wrong = true
+                    wrongCount++
                     pin = ""
                     lockout = AppLock.lockoutSeconds()
                 }
@@ -137,6 +151,7 @@ fun LockScreen(prefs: Prefs) {
             Row(
                 Modifier
                     .heightIn(min = 20.dp)
+                    .graphicsLayer { translationX = shake.value.dp.toPx() }
                     .semantics { contentDescription = enteredDesc },
                 horizontalArrangement = Arrangement.spacedBy(Space.lg),
                 verticalAlignment = Alignment.CenterVertically,

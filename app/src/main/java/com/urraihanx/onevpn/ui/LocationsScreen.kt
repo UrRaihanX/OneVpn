@@ -462,22 +462,31 @@ private fun ServerList(
     onFavorite: (Server) -> Unit,
     onDetails: (Server) -> Unit,
 ) {
+    val animate = LocalAnimations.current
     LazyColumn(
         contentPadding = PaddingValues(start = Space.lg, end = Space.lg, top = Space.xs, bottom = Space.xxl),
         verticalArrangement = Arrangement.spacedBy(Space.sm),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(servers, key = { it.id }) { server ->
-            ServerRow(
-                server = server,
-                showCountry = showCountry,
-                active = server.id == activeId,
-                connected = server.id == connectedId,
-                favorite = server.id in favorites,
-                onClick = { onPick(server) },
-                onFavorite = { onFavorite(server) },
-                onDetails = { onDetails(server) },
-            )
+            Box(
+                if (animate) {
+                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                } else {
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null)
+                },
+            ) {
+                ServerRow(
+                    server = server,
+                    showCountry = showCountry,
+                    active = server.id == activeId,
+                    connected = server.id == connectedId,
+                    favorite = server.id in favorites,
+                    onClick = { onPick(server) },
+                    onFavorite = { onFavorite(server) },
+                    onDetails = { onDetails(server) },
+                )
+            }
         }
     }
 }
