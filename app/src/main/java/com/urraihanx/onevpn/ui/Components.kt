@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.urraihanx.onevpn.R
@@ -263,6 +267,77 @@ fun SegmentedControl(
                             haptic()
                             onSelect(index)
                         },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (on) Ov.accent else Ov.dim,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Same look as [SegmentedControl] (pill container, sliding selected pill), but every segment keeps
+ * its own content width like a chip, so the bar hugs its content instead of filling the row.
+ */
+@Composable
+fun SegmentedChips(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHaptic.current
+    val animate = LocalAnimations.current
+    val density = LocalDensity.current
+    val widths = remember(options.size) { mutableStateListOf<Int>().apply { repeat(options.size) { add(0) } } }
+    val targetX = (0 until selectedIndex.coerceIn(0, options.lastIndex)).sumOf { widths[it] }.toFloat()
+    val targetW = widths.getOrElse(selectedIndex) { 0 }.toFloat()
+    val x by animateFloatAsState(
+        targetValue = targetX,
+        animationSpec = if (animate) Motion.settle else snap(),
+        label = "chipsX",
+    )
+    val w by animateFloatAsState(
+        targetValue = targetW,
+        animationSpec = if (animate) Motion.settle else snap(),
+        label = "chipsW",
+    )
+    Box(
+        modifier
+            .clip(OvShape.pill)
+            .background(Ov.raised)
+            .border(1.dp, Ov.line, OvShape.pill)
+            .padding(4.dp),
+    ) {
+        if (targetW > 0f) {
+            Box(
+                Modifier
+                    .offset { IntOffset(x.roundToInt(), 0) }
+                    .width(with(density) { w.toDp() })
+                    .height(36.dp)
+                    .clip(OvShape.pill)
+                    .background(Ov.accent.copy(alpha = Tint.medium))
+                    .border(1.dp, Ov.accent.copy(alpha = Tint.border), OvShape.pill),
+            )
+        }
+        Row {
+            options.forEachIndexed { index, label ->
+                val on = index == selectedIndex
+                Box(
+                    Modifier
+                        .onSizeChanged { widths[index] = it.width }
+                        .height(36.dp)
+                        .clip(OvShape.pill)
+                        .selectable(selected = on, role = Role.Tab) {
+                            haptic()
+                            onSelect(index)
+                        }
+                        .padding(horizontal = Space.lg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

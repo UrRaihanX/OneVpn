@@ -11,8 +11,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -37,9 +38,6 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -47,9 +45,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -79,9 +78,6 @@ private class CountryGroup(
     val servers: List<Server>,
 )
 
-/** Internal key for the favorites group. Never shown, the label comes from strings. */
-private const val FAVORITES_KEY = "★ Favorites"
-
 @Composable
 private fun serversText(n: Int): String =
     LocalContext.current.resources.getQuantityString(R.plurals.servers_count, n, n)
@@ -90,6 +86,7 @@ private fun serversText(n: Int): String =
 private fun countriesText(n: Int): String =
     LocalContext.current.resources.getQuantityString(R.plurals.countries_count, n, n)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocationsScreen(
     vpn: VpnUiState,
@@ -99,12 +96,10 @@ fun LocationsScreen(
     onConnected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val visible = remember(list.servers, list.imported, list.query, list.transport, list.type, list.favoritesOnly, prefs.favorites) {
-        list.visible(prefs.favorites)
+    val visible = remember(list.servers, list.imported, list.query, list.transport, list.type) {
+        list.visible()
     }
-    val groups = remember(visible, prefs.favorites, list.query, list.favoritesOnly) {
-        buildGroups(visible, prefs.favorites, showFavoritesGroup = list.query.isBlank() && !list.favoritesOnly)
-    }
+    val groups = remember(visible) { buildGroups(visible) }
     val countryCount = remember(list.servers, list.imported) {
         list.all.filter { !it.imported }.map { it.country }.distinct().size
     }
@@ -115,7 +110,7 @@ fun LocationsScreen(
 
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var detailsId by rememberSaveable { mutableStateOf<String?>(null) }
-    val filtersActive = list.transport != TransportFilter.ALL || list.type != TypeFilter.ANY || list.favoritesOnly
+    val filtersActive = list.transport != TransportFilter.ALL || list.type != TypeFilter.ANY
 
     val inMs = motionMs(Motion.base)
     val outMs = motionMs(Motion.fast)
@@ -134,10 +129,6 @@ fun LocationsScreen(
                 filtersActive = filtersActive,
                 onFilters = { showFilters = !showFilters },
                 onPing = vm::pingAll,
-                onSync = {
-                    vm.sync()
-                    vm.pingAll()
-                },
             )
         }
 
@@ -151,33 +142,27 @@ fun LocationsScreen(
                     selectedIndex = TransportFilter.entries.indexOf(list.transport),
                     onSelect = { vm.setTransport(TransportFilter.entries[it]) },
                 )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                ) {
-                    for (t in TypeFilter.entries) {
-                        OvChip(
-                            selected = list.type == t,
-                            label = when (t) {
-                                TypeFilter.ANY -> stringResource(R.string.filter_any)
-                                else -> t.label
-                            },
-                            onClick = { vm.setType(t) },
-                        )
-                    }
-                    OvChip(
-                        selected = list.favoritesOnly,
-                        label = stringResource(R.string.favorites_only),
-                        onClick = { vm.setFavoritesOnly(!list.favoritesOnly) },
-                    )
-                }
+                Spacer(Modifier.height(Space.sm))
+                SegmentedChips(
+                    options = TypeFilter.entries.map {
+                        if (it == TypeFilter.ANY) stringResource(R.string.filter_any) else it.label
+                    },
+                    selectedIndex = TypeFilter.entries.indexOf(list.type),
+                    onSelect = { vm.setType(TypeFilter.entries[it]) },
+                )
             }
         }
 
         Spacer(Modifier.height(Space.sm))
 
+        PullToRefreshBox(
+            isRefreshing = list.syncing,
+            onRefresh = {
+                vm.sync()
+                vm.pingAll()
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         when {
             list.syncing && list.all.isEmpty() -> SkeletonRows()
             groups.isEmpty() -> NoResults(list, onRefresh = {
@@ -189,12 +174,10 @@ fun LocationsScreen(
                 showCountry = true,
                 activeId = activeId,
                 connectedId = connectedId,
-                favorites = prefs.favorites,
                 onPick = {
                     vm.connect(it)
                     onConnected()
                 },
-                onFavorite = vm::toggleFavorite,
                 onDetails = { detailsId = it.id },
             )
             else -> AnimatedContent(
@@ -221,8 +204,8 @@ fun LocationsScreen(
                         items(groups, key = { it.key }) { g ->
                             CountryRow(
                                 group = g,
-                                holdsActive = g.key != FAVORITES_KEY && g.servers.any { it.id == activeId },
-                                holdsConnected = g.key != FAVORITES_KEY && g.servers.any { it.id == connectedId },
+                                holdsActive = g.servers.any { it.id == activeId },
+                                holdsConnected = g.servers.any { it.id == connectedId },
                                 onClick = { vm.toggleCountry(g.key) },
                             )
                         }
@@ -233,16 +216,15 @@ fun LocationsScreen(
                         showCountry = false,
                         activeId = activeId,
                         connectedId = connectedId,
-                        favorites = prefs.favorites,
-                        onPick = {
+                                onPick = {
                             vm.connect(it)
                             onConnected()
                         },
-                        onFavorite = vm::toggleFavorite,
-                        onDetails = { detailsId = it.id },
+                                onDetails = { detailsId = it.id },
                     )
                 }
             }
+        }
         }
     }
 
@@ -251,33 +233,25 @@ fun LocationsScreen(
         ServerDetailsSheet(
             server = detailServer,
             connected = detailServer.id == connectedId,
-            favorite = detailServer.id in prefs.favorites,
             onConnect = {
                 vm.connect(detailServer)
                 onConnected()
             },
             onDisconnect = { vm.controller.disconnect() },
-            onFavorite = { vm.toggleFavorite(detailServer) },
             onRemove = if (detailServer.imported) ({ vm.removeImported(detailServer) }) else null,
             onDismiss = { detailsId = null },
         )
     }
 }
 
-private fun buildGroups(visible: List<Server>, favorites: Set<String>, showFavoritesGroup: Boolean): List<CountryGroup> {
+private fun buildGroups(visible: List<Server>): List<CountryGroup> {
     val byPing = compareBy<Server> { it.pingMs ?: Int.MAX_VALUE }.thenBy { it.city.lowercase() }.thenBy { it.name }
-    val countries = visible
+    return visible
         .groupBy { it.country }
         .map { (country, servers) ->
             CountryGroup(country, country, servers.first().flag, servers.sortedWith(byPing))
         }
         .sortedWith(compareByDescending<CountryGroup> { it.country == "Imported" }.thenBy { it.country.lowercase() })
-    val favs = visible.filter { it.id in favorites }
-    return if (showFavoritesGroup && favs.isNotEmpty()) {
-        listOf(CountryGroup(FAVORITES_KEY, "Favorites", "⭐", favs.sortedWith(byPing))) + countries
-    } else {
-        countries
-    }
 }
 
 // ---- headers and search ---------------------------------------------------------
@@ -290,7 +264,6 @@ private fun Header(
     filtersActive: Boolean,
     onFilters: () -> Unit,
     onPing: () -> Unit,
-    onSync: () -> Unit,
 ) {
     Row(
         Modifier
@@ -326,9 +299,6 @@ private fun Header(
         IconButton(onClick = onPing) {
             Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.cd_test_latency), tint = Ov.text)
         }
-        IconButton(onClick = onSync) {
-            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.cd_refresh_servers), tint = Ov.text)
-        }
     }
 }
 
@@ -345,7 +315,7 @@ private fun CountryHeader(group: CountryGroup, onBack: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                if (group.key == FAVORITES_KEY) stringResource(R.string.fav_group) else group.country,
+                group.country,
                 style = MaterialTheme.typography.headlineMedium,
                 color = Ov.text,
                 maxLines = 1,
@@ -353,38 +323,65 @@ private fun CountryHeader(group: CountryGroup, onBack: () -> Unit) {
             )
             Text(serversText(group.servers.size), style = MaterialTheme.typography.bodyMedium, color = Ov.dim)
         }
-        if (group.key != FAVORITES_KEY) FlagBox(group.flag, size = 40.dp)
+        FlagBox(group.flag, size = 40.dp)
     }
 }
 
 @Composable
 private fun SearchField(query: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    BasicTextField(
         value = query,
         onValueChange = onChange,
         singleLine = true,
-        placeholder = { Text(stringResource(R.string.search_locations), color = Ov.faint) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Ov.dim) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_clear_search), tint = Ov.dim)
-                }
-            }
-        },
-        shape = OvShape.pill,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Ov.text,
-            unfocusedTextColor = Ov.text,
-            focusedContainerColor = Ov.surface,
-            unfocusedContainerColor = Ov.surface,
-            focusedBorderColor = Ov.accent,
-            unfocusedBorderColor = Ov.faint,
-            cursorColor = Ov.accent,
-        ),
+        interactionSource = source,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ov.text),
+        cursorBrush = SolidColor(Ov.accent),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.lg),
+        decorationBox = { inner ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(OvShape.pill)
+                    .background(Ov.surface)
+                    .border(1.dp, if (focused) Ov.accent else Ov.faint, OvShape.pill)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Search, contentDescription = null, tint = Ov.dim)
+                Spacer(Modifier.width(Space.md))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.search_locations),
+                            color = Ov.faint,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                    inner()
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(OvShape.pill)
+                            .clickable(role = Role.Button) { onChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_clear_search),
+                            tint = Ov.dim,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        },
     )
 }
 
@@ -400,7 +397,6 @@ private fun CountryRow(
     val source = remember { MutableInteractionSource() }
     val scale = rememberPressScale(source, 0.985f)
     val best = group.servers.mapNotNull { it.pingMs }.minOrNull()
-    val isFavorites = group.key == FAVORITES_KEY
     Row(
         Modifier
             .fillMaxWidth()
@@ -410,7 +406,7 @@ private fun CountryRow(
             }
             .clip(OvShape.lg)
             .background(Ov.surface)
-            .border(1.dp, if (holdsActive) Ov.accent.copy(alpha = Tint.border) else Ov.line, OvShape.lg)
+            .then(if (holdsActive) Modifier.border(1.dp, Ov.accent.copy(alpha = Tint.border), OvShape.lg) else Modifier)
             .clickable(
                 interactionSource = source,
                 indication = LocalIndication.current,
@@ -420,12 +416,12 @@ private fun CountryRow(
             .padding(horizontal = Space.lg, vertical = Space.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isFavorites) IconTile(Icons.Filled.Star, size = 44) else FlagBox(group.flag, size = 44.dp)
+        FlagBox(group.flag, size = 44.dp)
         Spacer(Modifier.width(Space.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (isFavorites) stringResource(R.string.fav_group) else group.country,
+                    group.country,
                     color = Ov.text,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
@@ -457,9 +453,7 @@ private fun ServerList(
     showCountry: Boolean,
     activeId: String?,
     connectedId: String?,
-    favorites: Set<String>,
     onPick: (Server) -> Unit,
-    onFavorite: (Server) -> Unit,
     onDetails: (Server) -> Unit,
 ) {
     val animate = LocalAnimations.current
@@ -481,9 +475,7 @@ private fun ServerList(
                     showCountry = showCountry,
                     active = server.id == activeId,
                     connected = server.id == connectedId,
-                    favorite = server.id in favorites,
                     onClick = { onPick(server) },
-                    onFavorite = { onFavorite(server) },
                     onDetails = { onDetails(server) },
                 )
             }
@@ -497,9 +489,7 @@ private fun ServerRow(
     showCountry: Boolean,
     active: Boolean,
     connected: Boolean,
-    favorite: Boolean,
     onClick: () -> Unit,
-    onFavorite: () -> Unit,
     onDetails: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -565,13 +555,6 @@ private fun ServerRow(
             SignalBars(server.pingMs)
             PingLabel(server.pingMs)
         }
-        IconButton(onClick = onFavorite) {
-            Icon(
-                if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                contentDescription = stringResource(if (favorite) R.string.fav_remove else R.string.fav_add),
-                tint = if (favorite) Ov.amber else Ov.dim,
-            )
-        }
         IconButton(onClick = onDetails) {
             Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.server_details), tint = Ov.dim)
         }
@@ -587,11 +570,6 @@ private fun NoResults(list: ListState, onRefresh: () -> Unit) {
             body = stringResource(R.string.empty_none_body),
             actionLabel = stringResource(R.string.action_refresh),
             onAction = onRefresh,
-        )
-        list.favoritesOnly -> EmptyState(
-            icon = Icons.Filled.StarBorder,
-            title = stringResource(R.string.empty_fav_title),
-            body = stringResource(R.string.empty_fav_body),
         )
         else -> EmptyState(
             icon = Icons.Filled.SearchOff,
