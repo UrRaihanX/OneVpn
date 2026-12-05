@@ -95,5 +95,7 @@ dependencies {
     // WireGuard (official userspace GoBackend).
     implementation("com.wireguard.android:tunnel:1.0.20251231")
 
+    testImplementation("junit:junit:4.13.2")
+
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

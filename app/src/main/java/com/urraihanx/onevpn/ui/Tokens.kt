@@ -147,5 +147,9 @@ fun Modifier.softGlow(color: Color, radius: Dp, alpha: Float = 0.35f): Modifier 
 @Composable
 fun Color.onTint(): Color {
     val p = LocalPalette.current
-    return if (p.isDark) this else lerp(this, p.text, 0.35f)
+    return tintLabelColor(this, p.isDark, p.text)
 }
+
+/** The pure rule behind [onTint], kept separate so it can be unit tested. */
+fun tintLabelColor(color: Color, isDark: Boolean, text: Color): Color =
+    if (isDark) color else lerp(color, text, 0.35f)
