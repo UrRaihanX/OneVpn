@@ -91,12 +91,13 @@ fun ConnectDial(
             busy -> p.accent
             else -> p.dim
         },
-        animationSpec = tween(motionMs(Motion.hero)),
+        // Slow into connecting and connected, quick on the way back to idle.
+        animationSpec = tween(motionMs(if (connected || busy) Motion.hero else Motion.base)),
         label = "ring",
     )
     val halo by animateFloatAsState(
         targetValue = if (connected) 1f else 0f,
-        animationSpec = tween(motionMs(Motion.hero), easing = FastOutSlowInEasing),
+        animationSpec = tween(motionMs(if (connected) Motion.hero else Motion.base), easing = FastOutSlowInEasing),
         label = "halo",
     )
     val pulseOn by animateFloatAsState(

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -175,13 +176,16 @@ fun SettingsScreen(
 private fun pageTransition(from: SettingsPage, to: SettingsPage, motion: Boolean): ContentTransform {
     if (!motion) return EnterTransition.None togetherWith ExitTransition.None
     val deeper = to.depth > from.depth || (to.depth == from.depth && to.ordinal > from.ordinal)
-    val ms = 260
+    val enter = tween<Float>(Motion.base, easing = Motion.enter)
+    val exit = tween<Float>(Motion.fast, easing = Motion.exit)
+    val enterOffset = tween<IntOffset>(Motion.base, easing = Motion.enter)
+    val exitOffset = tween<IntOffset>(Motion.base, easing = Motion.exit)
     return if (deeper) {
-        (slideInHorizontally(tween(ms)) { (it * 0.22f).roundToInt() } + fadeIn(tween(ms))) togetherWith
-            (slideOutHorizontally(tween(ms)) { -(it * 0.12f).roundToInt() } + fadeOut(tween(ms / 2)))
+        (slideInHorizontally(enterOffset) { (it * 0.22f).roundToInt() } + fadeIn(enter)) togetherWith
+            (slideOutHorizontally(exitOffset) { -(it * 0.12f).roundToInt() } + fadeOut(exit))
     } else {
-        (slideInHorizontally(tween(ms)) { -(it * 0.22f).roundToInt() } + fadeIn(tween(ms))) togetherWith
-            (slideOutHorizontally(tween(ms)) { (it * 0.12f).roundToInt() } + fadeOut(tween(ms / 2)))
+        (slideInHorizontally(enterOffset) { -(it * 0.22f).roundToInt() } + fadeIn(enter)) togetherWith
+            (slideOutHorizontally(exitOffset) { (it * 0.12f).roundToInt() } + fadeOut(exit))
     }
 }
 

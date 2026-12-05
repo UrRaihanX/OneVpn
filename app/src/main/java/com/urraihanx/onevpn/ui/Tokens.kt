@@ -62,6 +62,14 @@ object IconSize {
 }
 
 /** Smallest tappable area. Visual elements may be smaller, the hit area may not. */
+object OvLayout {
+    /** Widest the main content gets. Wider windows centre it instead of stretching rows. */
+    val maxContentWidth: Dp = 840.dp
+
+    /** Widest a full-screen intro or lock page gets. */
+    val maxPageWidth: Dp = 560.dp
+}
+
 object Touch {
     val min: Dp = 48.dp
 }

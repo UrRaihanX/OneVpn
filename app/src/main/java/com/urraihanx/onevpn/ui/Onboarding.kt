@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -91,9 +92,11 @@ fun Onboarding(onDone: () -> Unit) {
             }
         }
 
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f), pageSpacing = 0.dp) { page ->
+          Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
                 Modifier
+                    .widthIn(max = OvLayout.maxPageWidth)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Space.xxxl),
@@ -134,6 +137,7 @@ fun Onboarding(onDone: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
             }
+          }
         }
 
         val pageDesc = stringResource(R.string.ob_page_of, pager.currentPage + 1, PAGES)
@@ -165,6 +169,8 @@ fun Onboarding(onDone: () -> Unit) {
             label = stringResource(if (last) R.string.ob_start else R.string.ob_next),
             onClick = { if (last) onDone() else goTo(pager.currentPage + 1) },
             modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = OvLayout.maxPageWidth)
                 .fillMaxWidth()
                 .padding(horizontal = Space.gutter)
                 .padding(bottom = Space.xxl),
