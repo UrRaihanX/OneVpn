@@ -39,7 +39,6 @@ data class ListState(
     val query: String = "",
     val transport: TransportFilter = TransportFilter.ALL,
     val type: TypeFilter = TypeFilter.ANY,
-    val favoritesOnly: Boolean = false,
     val expandedCountry: String? = null,
 ) {
     val all: List<Server> get() = imported + servers
@@ -48,7 +47,7 @@ data class ListState(
         all.firstOrNull { it.id == selectedId } ?: all.firstOrNull()
 
     /** Servers that pass the Locations search and filters. */
-    fun visible(favorites: Set<String>): List<Server> {
+    fun visible(): List<Server> {
         val q = query.trim().lowercase()
         return all.filter { s ->
             val transportOk = when (transport) {
@@ -61,13 +60,12 @@ data class ListState(
                 TypeFilter.OPENVPN -> s.vpnType == VpnType.OPENVPN
                 TypeFilter.WIREGUARD -> s.vpnType == VpnType.WIREGUARD
             }
-            val favOk = !favoritesOnly || s.id in favorites
             val queryOk = q.isEmpty() ||
                 s.country.lowercase().contains(q) ||
                 s.city.lowercase().contains(q) ||
                 s.name.lowercase().contains(q) ||
                 s.host.lowercase().contains(q)
-            transportOk && typeOk && favOk && queryOk
+            transportOk && typeOk && queryOk
         }
     }
 }
@@ -129,18 +127,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(q: String) = _list.update { it.copy(query = q) }
     fun setTransport(t: TransportFilter) = _list.update { it.copy(transport = t) }
     fun setType(t: TypeFilter) = _list.update { it.copy(type = t) }
-    fun setFavoritesOnly(on: Boolean) = _list.update { it.copy(favoritesOnly = on) }
 
     fun toggleCountry(country: String) =
         _list.update { it.copy(expandedCountry = if (it.expandedCountry == country) null else country) }
 
     fun select(server: Server) = settings.update { it.copy(selectedId = server.id) }
-
-    fun toggleFavorite(server: Server) = settings.update {
-        val next = it.favorites.toMutableSet()
-        if (!next.add(server.id)) next.remove(server.id)
-        it.copy(favorites = next)
-    }
 
     fun consumeMessage() = _list.update { it.copy(message = null) }
 

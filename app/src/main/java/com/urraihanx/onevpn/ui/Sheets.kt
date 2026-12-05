@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -165,10 +163,8 @@ private fun DetailRow(label: String, value: String, mono: Boolean = false) {
 fun ServerDetailsSheet(
     server: Server,
     connected: Boolean,
-    favorite: Boolean,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onFavorite: () -> Unit,
     onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -251,14 +247,6 @@ fun ServerDetailsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.height(Space.md))
-            SecondaryButton(
-                label = stringResource(if (favorite) R.string.fav_remove else R.string.fav_add),
-                onClick = onFavorite,
-                icon = if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                color = if (favorite) Ov.amber else Ov.text,
-                modifier = Modifier.fillMaxWidth(),
-            )
             if (onRemove != null) {
                 Spacer(Modifier.height(Space.md))
                 SecondaryButton(

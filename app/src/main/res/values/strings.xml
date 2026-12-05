@@ -292,7 +292,7 @@
     <string name="reset_title">Reset settings</string>
     <string name="reset_desc">Put every setting back to its default.</string>
     <string name="reset_action">Reset</string>
-    <string name="reset_confirm">Reset all settings to their defaults? This also turns off app lock and removes your PIN and trusted networks. Your servers, favorites and imported profiles are kept.</string>
+    <string name="reset_confirm">Reset all settings to their defaults? This also turns off app lock and removes your PIN and trusted networks. Your servers and imported profiles are kept.</string>
     <string name="reset_pin_body">Enter your PIN to reset all settings. This also turns off app lock.</string>
     <string name="msg_reset_done">Settings reset to defaults.</string>
     <string name="group_about">About</string>
@@ -311,10 +311,8 @@
     <string name="total_bytes">total %1$s</string>
     <string name="dismiss">Dismiss</string>
     <string name="retry">Retry</string>
-    <string name="favorites_only">Favorites</string>
     <string name="search_locations">Search for locations</string>
     <string name="cd_test_latency">Test latency</string>
-    <string name="cd_refresh_servers">Refresh servers</string>
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_remove_profile">Remove imported profile</string>
     <string name="sec_data">Data &amp; Storage</string>
@@ -385,7 +383,6 @@
     </plurals>
     <string name="locations_summary">%1$s in %2$s</string>
     <string name="loc_back">Back to countries</string>
-    <string name="fav_group">Favorites</string>
     <string name="fastest_ping">Fastest %1$d ms</string>
     <string name="server_details">Server details</string>
     <string name="detail_location">Location</string>
@@ -395,14 +392,10 @@
     <string name="detail_port">Port</string>
     <string name="detail_latency">Latency</string>
     <string name="detail_source">Source</string>
-    <string name="fav_add">Add to favorites</string>
-    <string name="fav_remove">Remove from favorites</string>
     <string name="remove_profile">Remove this profile</string>
     <string name="empty_loading">Loading servers…</string>
     <string name="empty_none_title">No servers yet</string>
     <string name="empty_none_body">Refresh the list, or import a profile in Settings.</string>
-    <string name="empty_fav_title">No favorites yet</string>
-    <string name="empty_fav_body">Tap the star on a server to save it here.</string>
     <string name="empty_filter_title">No matches</string>
     <string name="empty_filter_body">Try a different search or clear a filter.</string>
     <string name="action_refresh">Refresh servers</string>

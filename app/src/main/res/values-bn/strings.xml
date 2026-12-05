@@ -292,7 +292,7 @@
     <string name="reset_title">সেটিংস রিসেট</string>
     <string name="reset_desc">প্রতিটি সেটিং ডিফল্টে ফিরিয়ে দিন।</string>
     <string name="reset_action">রিসেট</string>
-    <string name="reset_confirm">সব সেটিং ডিফল্টে ফেরাবেন? এতে অ্যাপ লক বন্ধ হবে এবং আপনার PIN ও বিশ্বস্ত নেটওয়ার্ক মুছে যাবে। আপনার সার্ভার, ফেভারিট ও ইমপোর্ট করা প্রোফাইল থাকবে।</string>
+    <string name="reset_confirm">সব সেটিং ডিফল্টে ফেরাবেন? এতে অ্যাপ লক বন্ধ হবে এবং আপনার PIN ও বিশ্বস্ত নেটওয়ার্ক মুছে যাবে। আপনার সার্ভার ও ইমপোর্ট করা প্রোফাইল থাকবে।</string>
     <string name="reset_pin_body">সব সেটিং রিসেট করতে PIN দিন। এতে অ্যাপ লকও বন্ধ হবে।</string>
     <string name="msg_reset_done">সেটিংস ডিফল্টে ফিরেছে।</string>
     <string name="group_about">পরিচিতি</string>
@@ -311,10 +311,8 @@
     <string name="total_bytes">মোট %1$s</string>
     <string name="dismiss">বন্ধ করুন</string>
     <string name="retry">আবার চেষ্টা</string>
-    <string name="favorites_only">ফেভারিট</string>
     <string name="search_locations">লোকেশন খুঁজুন</string>
     <string name="cd_test_latency">ল্যাটেন্সি পরীক্ষা</string>
-    <string name="cd_refresh_servers">সার্ভার রিফ্রেশ</string>
     <string name="cd_clear_search">সার্চ মুছুন</string>
     <string name="cd_remove_profile">ইমপোর্ট করা প্রোফাইল সরান</string>
     <string name="sec_data">ডেটা ও স্টোরেজ</string>
@@ -385,7 +383,6 @@
     </plurals>
     <string name="locations_summary">%2$s জুড়ে %1$s</string>
     <string name="loc_back">দেশের তালিকায় ফিরুন</string>
-    <string name="fav_group">ফেভারিট</string>
     <string name="fastest_ping">সবচেয়ে দ্রুত %1$d ms</string>
     <string name="server_details">সার্ভারের বিবরণ</string>
     <string name="detail_location">লোকেশন</string>
@@ -395,14 +392,10 @@
     <string name="detail_port">পোর্ট</string>
     <string name="detail_latency">ল্যাটেন্সি</string>
     <string name="detail_source">সোর্স</string>
-    <string name="fav_add">ফেভারিটে যোগ করুন</string>
-    <string name="fav_remove">ফেভারিট থেকে সরান</string>
     <string name="remove_profile">এই প্রোফাইল সরান</string>
     <string name="empty_loading">সার্ভার লোড হচ্ছে…</string>
     <string name="empty_none_title">এখনো কোনো সার্ভার নেই</string>
     <string name="empty_none_body">তালিকা রিফ্রেশ করুন, অথবা সেটিংসে প্রোফাইল ইমপোর্ট করুন।</string>
-    <string name="empty_fav_title">এখনো কোনো ফেভারিট নেই</string>
-    <string name="empty_fav_body">সার্ভারে তারকা ট্যাপ করলে এখানে সেভ হবে।</string>
     <string name="empty_filter_title">কিছু মেলেনি</string>
     <string name="empty_filter_body">অন্য কিছু খুঁজুন বা ফিল্টার সরান।</string>
     <string name="action_refresh">সার্ভার রিফ্রেশ</string>
