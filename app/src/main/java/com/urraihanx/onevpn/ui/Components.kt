@@ -309,7 +309,7 @@ fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.width(Space.sm))
-        Text(text, color = color, style = MaterialTheme.typography.labelMedium)
+        Text(text, color = color.onTint(), style = MaterialTheme.typography.labelMedium)
     }
 }
 

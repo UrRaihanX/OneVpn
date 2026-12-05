@@ -612,7 +612,7 @@ fun ProtocolBadge(server: Server) {
             .background(color.copy(alpha = Tint.soft), OvShape.sm)
             .padding(horizontal = Space.sm - 1.dp, vertical = Space.xxs),
     ) {
-        Text(server.vpnType.label, color = color, style = MaterialTheme.typography.labelSmall)
+        Text(server.vpnType.label, color = color.onTint(), style = MaterialTheme.typography.labelSmall)
     }
 }
 

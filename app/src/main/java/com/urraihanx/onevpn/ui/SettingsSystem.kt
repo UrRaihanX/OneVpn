@@ -129,7 +129,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             modifier = Modifier
                                 .clip(OvShape.md)
                                 .selectable(selected = selected, role = Role.RadioButton) { vm.setAccent(option.key) }
-                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                                .padding(Space.xs),
                         ) {
                             Box(
                                 Modifier
@@ -581,8 +581,8 @@ fun LogsPage(onBack: () -> Unit) {
                             else -> Ov.dim
                         },
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
                         modifier = Modifier.padding(vertical = 1.dp),
                     )
                 }

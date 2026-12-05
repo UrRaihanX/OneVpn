@@ -401,7 +401,7 @@ fun PillButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val haptic = LocalHaptic.current
     Text(
         label,
-        color = if (enabled) Ov.accent else Ov.faint,
+        color = if (enabled) Ov.accent.onTint() else Ov.faint,
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier
             .clip(OvShape.md)

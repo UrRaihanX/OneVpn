@@ -10,6 +10,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -136,4 +138,14 @@ fun Modifier.softGlow(color: Color, radius: Dp, alpha: Float = 0.35f): Modifier 
         radius = r,
         center = center,
     )
+}
+
+/**
+ * Colour for text that sits on a tint of itself (status pills, badges, soft buttons).
+ * The light theme darkens it so the label keeps 4.5:1; the dark themes use the colour as is.
+ */
+@Composable
+fun Color.onTint(): Color {
+    val p = LocalPalette.current
+    return if (p.isDark) this else lerp(this, p.text, 0.35f)
 }
