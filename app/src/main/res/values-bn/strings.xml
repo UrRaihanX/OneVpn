@@ -417,14 +417,14 @@
     <string name="activity_empty_body">একবার সংযোগ করলে ইতিহাস এখানে দেখা যাবে।</string>
     <!-- Phase 3: onboarding and lock -->
     <string name="ob_skip">বাদ দিন</string>
-    <string name="ob_next">পরের</string>
+    <string name="ob_next">পরবর্তী</string>
     <string name="ob_start">শুরু করুন</string>
     <string name="ob1_title">ডিফল্টভাবেই প্রাইভেট</string>
     <string name="ob1_body">OneVPN আপনার সংযোগ এনক্রিপ্ট করে, তাই নেটওয়ার্ক বা অ্যাপ দেখতে পায় না আপনি কী করছেন।</string>
     <string name="ob2_title">এক ট্যাপে সংযোগ</string>
     <string name="ob2_body">সবচেয়ে দ্রুত সার্ভারে যেতে শিল্ডে ট্যাপ করুন, অথবা নিজে যেকোনো দেশ বেছে নিন।</string>
     <string name="ob3_title">দুটি ছোট অনুমতি</string>
-    <string name="ob3_body">প্রথমবার সংযোগ করার সময় Android একবার VPN সংযোগের অনুমতি চাইবে, সংযোগ করতে এটি দিতেই হবে। নোটিফিকেশনে স্ট্যাটাস ও Disconnect বাটন দেখায়, সেটি না দিলেও চলবে।</string>
+    <string name="ob3_body">প্রথমবার সংযোগ করার সময় Android একবার VPN সংযোগের অনুমতি চাইবে, সংযোগ করতে এটি দিতেই হবে। নোটিফিকেশনে স্ট্যাটাস ও “সংযোগ বিচ্ছিন্ন” বাটন দেখায়, সেটি না দিলেও চলবে।</string>
     <string name="ob_page_of">পৃষ্ঠা %1$d, মোট %2$d</string>
     <string name="pin_delete">শেষ অঙ্ক মুছুন</string>
     <string name="pin_entered">%1$dটি অঙ্ক দেওয়া হয়েছে</string>

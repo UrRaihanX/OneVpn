@@ -296,16 +296,24 @@ Connect choreography (applied in Phase 4):
 - Connected: rings collapse in 360 ms, emerald halo blooms in 600 ms, check draws in, heavy haptic.
 - Disconnect: halo fades in 240 ms, ring color returns to dim.
 
-## 11. Components inventory (target, built in Phase 3)
+## 11. Components inventory (as built)
 
-Existing, kept: ConnectDial, SpeedGraph, SignalBars, ProtocolBadge, PingLabel, Panel, SectionLabel, NavRow, ValueRow, ChoiceRow, SwitchRow, PillButton, CollapsibleSection, ReconnectBanner, AppDialog, AppSheet.
+Shared, in `ui/Components.kt`: PrimaryButton, SecondaryButton, OvChip, SegmentedControl, StatBlock, StatusPill, FlagBox, ErrorCard, EmptyState, Skeleton, SkeletonRows, ConfirmDialog use.
+Dial and graphs, in `ui/Widgets.kt`: ConnectDial, SpeedGraph, SignalBars.
+Settings building blocks, in `ui/SettingsComponents.kt`: PageHeader, SectionLabel, Panel, RowDivider, CategoryCard, NavRow, SwitchRow, ChoiceRow, ValueRow, StatRow, ActionRow, PillButton, CollapsibleSection, ReconnectBanner.
+Screens: HomeScreen, LocationsScreen (country list, then servers), ActivityScreen, SettingsScreen and its pages, LockScreen (PIN keypad), Onboarding and SplashOverlay.
+Sheets and dialogs: StatsSheet, ServerDetailsSheet (`ui/Sheets.kt`), AppDialog, AppSheet, ChoiceDialog, ConfirmDialog (`ui/SettingsDialogs.kt`).
 
-To extract into `ui/components/` and de-duplicate: StatBlock (replaces Stat and SpeedStat), ErrorCard, Chip, SegmentedControl, ServerRow, CountryRow, EmptyState, StatusPill, PrimaryButton, SecondaryButton.
-
-New: SplashHost, OnboardingPager, ServerDetailsSheet, StatsSheet, PinKeypad.
+Helpers: `motionMs`, `rememberPressScale`, `Color.onTint()` (light theme labels on their own tint), `OvLayout` (content width caps).
 
 ## 12. Implementation status
 
-Done in code with this document: palette roles and values, accent gradient pairs, contrast fixes, Manrope and Inter fonts, full type scale, numeric styles, `Tokens.kt` (space, radius, icon, touch, tint, motion, gradients, glow).
+Written and compiled in CI on the kotlin-rewrite branch:
+- Phase 2: palette roles, accent gradient pairs, contrast fixes, Manrope and Inter, type scale, numeric styles, `Tokens.kt`.
+- Phase 3: new Home, Locations, Activity, Lock, Onboarding, Splash, stats and server detail sheets, dialog and sheet styling. Settings pages use the shared components and tokens for spacing, radius, touch height and motion. Their page layouts were not redesigned one by one.
+- Phase 4: connect bloom and haptic, wrong-PIN shake, list reorder motion, tab slide, settings page slide, quick return to idle on disconnect. Sheets and dialogs keep the Material 3 motion. All of it follows the Animations setting and Android "Remove animations".
+- Phase 5: audit in `docs/PHASE5_AUDIT.md`; light-theme tint label contrast fixed.
+- Wide windows: main content and intro pages are capped at 840 dp and 560 dp and centred.
+- Unit tests (run in CI before the release build): contrast ratios for every theme and accent, English and Bengali string parity, formatting helpers.
 
-Not done yet: screens do not use the new tokens, gradients or numeric styles. That is Phase 3. Until then, screens pick up the new fonts, type scale, light-theme colors and faint colors automatically through the theme. Nothing here has been run on a device.
+Not verified, because nothing here has run on a device: TalkBack order, 200% font scale, Bengali text next to Inter, landscape and tablet screenshots, animation feel, frame timing.
