@@ -18,7 +18,7 @@ Method: source scan of `app/src/main` plus WCAG contrast computed by script. Not
 P0: none.
 
 P1
-- Light theme, text on a tint of its own color. Measured 3.3 to 4.4 against the 4.5 target for cyan, pink, amber, lime, emerald and alert on soft and medium tints (33 failing combinations out of 144 checked). Dark themes passed except violet at 0.20 on raised (4.38, used for the nav indicator only, not text).
+- Light theme, text on a tint of its own color. Measured 3.3 to 4.4 against the 4.5 target for cyan, pink, amber, lime, emerald and alert on soft and medium tints (33 failing combinations out of 162 checked). Dark themes passed except violet at 0.20 on raised (4.38, used for the nav indicator only, not text).
   Fixed: `Color.onTint()` in `Tokens.kt` darkens the label 35% toward the text color in the light theme. Worst case after the fix is 6.0:1. Applied to `StatusPill`, `ProtocolBadge`, `PillButton`.
 
 P2
