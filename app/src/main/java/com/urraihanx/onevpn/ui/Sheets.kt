@@ -128,8 +128,127 @@ fun StatsSheet(vpn: VpnUiState, shown: Server?, onDismiss: () -> Unit) {
                     )
                 }
             }
+            if (shown != null) {
+                Column {
+                    Text(
+                        stringResource(R.string.server_details),
+                        color = Ov.text,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(Space.xs))
+                    RowDivider()
+                    ServerInfoRows(shown)
+                }
+            }
             Spacer(Modifier.height(Space.sm))
         }
+    }
+}
+
+/** Every detail known about [server]. Rows with no data are skipped. Shared by both sheets. */
+@Composable
+private fun ServerInfoRows(server: Server) {
+    val unknown = stringResource(R.string.proto_auto)
+    val rows = ArrayList<Triple<String, String, Boolean>>()
+    fun add(label: String, value: String?, mono: Boolean = false) {
+        if (!value.isNullOrBlank()) rows.add(Triple(label, value, mono))
+    }
+
+    add(
+        stringResource(R.string.detail_country),
+        server.country + server.countryCode.takeIf { it.isNotBlank() && it != "UN" }?.let { " ($it)" }.orEmpty(),
+    )
+    add(
+        stringResource(R.string.detail_continent),
+        server.continent.takeIf { it.isNotBlank() }
+            ?.let { it + server.continentCode.takeIf { c -> c.isNotBlank() }?.let { c -> " ($c)" }.orEmpty() },
+    )
+    add(
+        stringResource(R.string.detail_region),
+        listOf(server.regionName, server.region.takeIf { it != server.regionName })
+            .filter { !it.isNullOrBlank() }.joinToString(", "),
+    )
+    add(stringResource(R.string.detail_city), server.city)
+    add(stringResource(R.string.detail_host), server.host, mono = true)
+    add(stringResource(R.string.detail_protocol), server.vpnType.label)
+    add(stringResource(R.string.detail_transport), if (server.transport == "AUTO") unknown else server.transport)
+    if (server.port > 0) add(stringResource(R.string.detail_port), server.port.toString())
+
+    // Latency keeps its signal bars, so it is drawn separately between the text rows.
+    val latencyLabel = stringResource(R.string.detail_latency)
+    val speedLabel = stringResource(R.string.detail_speed)
+    val speedValue = server.speedMbps?.takeIf { it > 0.0 }
+        ?.let { stringResource(R.string.detail_speed_value, String.format(java.util.Locale.US, "%.1f", it)) }
+    add(speedLabel, speedValue)
+    add(stringResource(R.string.detail_isp), server.isp)
+    add(stringResource(R.string.detail_org), server.org.takeIf { it != server.isp })
+    add(stringResource(R.string.detail_asn), server.asn)
+    add(stringResource(R.string.detail_as_name), server.asName.takeIf { it.isNotBlank() && !server.asn.contains(it, ignoreCase = true) })
+    val offset = server.utcOffsetSeconds?.let {
+        val sign = if (it < 0) "-" else "+"
+        val a = kotlin.math.abs(it)
+        String.format(java.util.Locale.US, "UTC%s%02d:%02d", sign, a / 3600, a % 3600 / 60)
+    }
+    add(
+        stringResource(R.string.detail_timezone),
+        listOf(server.timezone, offset).filter { !it.isNullOrBlank() }.joinToString(" • "),
+    )
+    val lat = server.latitude
+    val lon = server.longitude
+    if (lat != null && lon != null) {
+        add(
+            stringResource(R.string.detail_coords),
+            String.format(java.util.Locale.US, "%.4f, %.4f", lat, lon),
+            mono = true,
+        )
+    }
+    val kinds = buildList {
+        if (server.hosting == true) add(stringResource(R.string.net_hosting))
+        if (server.proxy == true) add(stringResource(R.string.net_proxy))
+        if (server.mobile == true) add(stringResource(R.string.net_mobile))
+    }
+    add(stringResource(R.string.detail_network_type), kinds.joinToString(", "))
+    add(stringResource(R.string.detail_source), server.source)
+    add(stringResource(R.string.detail_geo_source), server.geoSource)
+    add(stringResource(R.string.detail_server_id), server.serverId, mono = true)
+    add(
+        stringResource(R.string.detail_updated),
+        server.dataUpdatedUnix.toLongOrNull()?.takeIf { it > 0 }?.let {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                .format(java.util.Date(it * 1000))
+        },
+    )
+
+    var latencyDrawn = false
+    rows.forEachIndexed { i, (label, value, mono) ->
+        if (i > 0) RowDivider()
+        DetailRow(label, value, mono)
+        // Draw latency right after the transport/port group.
+        if (!latencyDrawn && (label == stringResource(R.string.detail_port) ||
+                (server.port <= 0 && label == stringResource(R.string.detail_transport)))
+        ) {
+            latencyDrawn = true
+            RowDivider()
+            LatencyRow(latencyLabel, server)
+        }
+    }
+    if (!latencyDrawn) {
+        if (rows.isNotEmpty()) RowDivider()
+        LatencyRow(latencyLabel, server)
+    }
+}
+
+@Composable
+private fun LatencyRow(label: String, server: Server) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Ov.dim, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.weight(1f))
+        SignalBars(server.pingMs)
+        Spacer(Modifier.width(Space.sm))
+        PingLabel(server.pingMs)
     }
 }
 
@@ -194,35 +313,7 @@ fun ServerDetailsSheet(
 
             Spacer(Modifier.height(Space.lg))
             RowDivider()
-            if (server.host.isNotBlank()) {
-                DetailRow(stringResource(R.string.detail_host), server.host, mono = true)
-                RowDivider()
-            }
-            DetailRow(stringResource(R.string.detail_protocol), server.vpnType.label)
-            RowDivider()
-            DetailRow(
-                stringResource(R.string.detail_transport),
-                if (server.transport == "AUTO") stringResource(R.string.proto_auto) else server.transport,
-            )
-            if (server.port > 0) {
-                RowDivider()
-                DetailRow(stringResource(R.string.detail_port), server.port.toString())
-            }
-            RowDivider()
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = Space.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.detail_latency), color = Ov.dim, style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.weight(1f))
-                SignalBars(server.pingMs)
-                Spacer(Modifier.width(Space.sm))
-                PingLabel(server.pingMs)
-            }
-            if (server.source.isNotBlank()) {
-                RowDivider()
-                DetailRow(stringResource(R.string.detail_source), server.source)
-            }
+            ServerInfoRows(server)
             Spacer(Modifier.height(Space.xl))
 
             if (connected) {

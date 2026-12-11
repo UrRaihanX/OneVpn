@@ -30,6 +30,27 @@ data class Server(
     val version: String = "0",
     val pingMs: Int? = null,
     val imported: Boolean = false,
+    // Extra details published by the server repo (servers_meta.json). All optional.
+    val continent: String = "",
+    val continentCode: String = "",
+    val region: String = "",
+    val regionName: String = "",
+    val isp: String = "",
+    val org: String = "",
+    val asn: String = "",
+    val asName: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val timezone: String = "",
+    val utcOffsetSeconds: Int? = null,
+    val speedMbps: Double? = null,
+    val mobile: Boolean? = null,
+    val proxy: Boolean? = null,
+    val hosting: Boolean? = null,
+    val geoOk: Boolean? = null,
+    val geoSource: String = "",
+    val serverId: String = "",
+    val dataUpdatedUnix: String = "",
 ) {
     val vpnType: VpnType
         get() = if (type == VpnType.WIREGUARD.name) VpnType.WIREGUARD else VpnType.OPENVPN

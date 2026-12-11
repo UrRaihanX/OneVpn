@@ -9,7 +9,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -219,6 +221,26 @@ class ServerRepository(
                     password = o.str("password"),
                     version = version,
                     pingMs = prevPing[path],
+                    continent = o.str("continent"),
+                    continentCode = o.str("continent_code").uppercase().takeIf { it != "XX" }.orEmpty(),
+                    region = o.str("region"),
+                    regionName = o.str("region_name"),
+                    isp = o.str("isp").takeUnless { it.equals("Unknown", ignoreCase = true) }.orEmpty(),
+                    org = o.str("org"),
+                    asn = o.str("asn"),
+                    asName = o.str("as_name"),
+                    latitude = o.dbl("latitude"),
+                    longitude = o.dbl("longitude"),
+                    timezone = o.str("timezone"),
+                    utcOffsetSeconds = o.dbl("utc_offset_seconds")?.toInt(),
+                    speedMbps = o.dbl("speed_mbps"),
+                    mobile = o.bool("mobile"),
+                    proxy = o.bool("proxy"),
+                    hosting = o.bool("hosting"),
+                    geoOk = o.bool("geo_ok"),
+                    geoSource = o.str("geo_source"),
+                    serverId = o.str("id"),
+                    dataUpdatedUnix = version.takeIf { it != "0" }.orEmpty(),
                 ),
             )
         }
@@ -265,6 +287,10 @@ class ServerRepository(
 
     private fun JsonObject.str(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+
+    private fun JsonObject.dbl(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
+
+    private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 
     // ---- configs ----------------------------------------------------------
 

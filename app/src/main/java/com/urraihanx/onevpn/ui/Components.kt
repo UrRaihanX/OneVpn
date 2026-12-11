@@ -388,14 +388,12 @@ fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Country flag in a fixed box. Emoji flag by product decision, always shown beside the country name. */
+/** Country flag with no container or background. Emoji flag by product decision, always shown beside the country name. */
 @Composable
 fun FlagBox(flag: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Box(
         modifier
             .size(size)
-            .clip(OvShape.md)
-            .background(Ov.raised)
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
