@@ -321,14 +321,15 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
             ) { vm.checkForUpdates() }
             when (val state = updateDownload) {
                 UpdateDownloadState.Idle -> {
-                    if (update is UpdateResult.Available) {
+                    val available = update as? UpdateResult.Available
+                    if (available != null) {
                         RowDivider()
-                        if (update.sha256 != null) {
+                        if (available.sha256 != null) {
                             ActionRow(
                                 stringResource(R.string.update_download),
                                 stringResource(R.string.update_download_desc),
                                 stringResource(R.string.update_download),
-                            ) { vm.downloadUpdate(update) }
+                            ) { vm.downloadUpdate(available) }
                         } else {
                             ActionRow(
                                 stringResource(R.string.update_release_only),
@@ -336,7 +337,7 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
                                 stringResource(R.string.open),
                             ) {
                                 ctx.openExternal(
-                                    android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl)),
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(available.pageUrl)),
                                 )
                             }
                         }
@@ -452,7 +453,13 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownlo
         message = stringResource(R.string.update_dialog_body, BuildConfig.VERSION_NAME) +
             if (update.notes.isNotBlank()) "\n\n" + update.notes else "",
         confirmLabel = stringResource(R.string.update_download),
-        onConfirm = if (update.sha256 != null) onDownload else { { ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl))) } },
+        onConfirm = {
+            if (update.sha256 != null) {
+                onDownload()
+            } else {
+                ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
+            }
+        },
         onDismiss = onDismiss,
     )
 }
