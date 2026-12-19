@@ -97,6 +97,7 @@
     <string name="block_ipv6">Block IPv6</string>
     <string name="block_ipv6_desc">Stop IPv6 traffic from bypassing an IPv4-only tunnel.</string>
     <string name="leak_hint">If Private DNS is set in Android settings, the system may still use it. Set it to Off or Automatic for full DNS protection.</string>
+    <string name="built_in_protection_hint">DNS leak protection, IPv6 leak blocking and automatic reconnect are enabled by default. Server failover tries another compatible server after a connection failure.</string>
     <string name="group_app_lock">App lock</string>
     <string name="app_lock">Lock the app</string>
     <string name="app_lock_desc">Ask for a PIN when OneVPN opens.</string>
