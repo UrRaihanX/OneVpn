@@ -225,6 +225,7 @@ private fun Hub(
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader(stringResource(R.string.tab_settings), onBack = null)
         ReconnectBanner(pending, vm::reconnectNow)
 
         // Connection
