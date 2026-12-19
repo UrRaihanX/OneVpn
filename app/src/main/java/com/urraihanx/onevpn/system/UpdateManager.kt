@@ -8,9 +8,6 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.Settings
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +57,7 @@ class UpdateManager(
         try {
             val file = withContext(Dispatchers.IO) {
                 val expected = update.sha256 ?: error("Release SHA-256 checksum missing. APK download was stopped.")
+                check(update.downloadUrl.contains("/releases/download/")) { "This release has no APK asset for in-app installation." }
                 val folder = File(context.cacheDir, "updates").apply { mkdirs() }
                 val temp = File(folder, "onevpn-update.apk.part")
                 val target = File(folder, "onevpn-update.apk")
@@ -95,7 +93,7 @@ class UpdateManager(
                         digest.update(buffer, 0, n)
                     }
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                 check(actual.equals(expected, ignoreCase = true)) { "APK checksum mismatch. File rejected." }
                 if (target.exists()) target.delete()
                 check(temp.renameTo(target)) { "Could not finalize APK file" }
