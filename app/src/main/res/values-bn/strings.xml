@@ -453,4 +453,6 @@
     <string name="update_install">ইনস্টল</string>
     <string name="update_allow_install">ইনস্টলের অনুমতি দিন</string>
     <string name="update_download_failed">ডাউনলোড বা যাচাই ব্যর্থ হয়েছে</string>
+    <string name="update_release_only">রিলিজ পেজ খুলুন</string>
+    <string name="update_checksum_missing">এই রিলিজে SHA-256 চেকসাম নেই, তাই অ্যাপের ভেতর থেকে ইনস্টল বন্ধ রাখা হয়েছে।</string>
 </resources>
