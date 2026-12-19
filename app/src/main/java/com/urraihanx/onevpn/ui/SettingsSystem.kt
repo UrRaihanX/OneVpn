@@ -281,13 +281,6 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
 
         SectionLabel(stringResource(R.string.group_sync))
         Panel {
-            SwitchRow(
-                stringResource(R.string.auto_refresh),
-                stringResource(R.string.auto_refresh_desc),
-                prefs.autoRefreshServers,
-                onChange = vm::setAutoRefreshServers,
-            )
-            RowDivider()
             ActionRow(
                 stringResource(R.string.clear_cache),
                 stringResource(R.string.clear_cache_desc, SettingsViewModel.formatBytes(cacheBytes)),
