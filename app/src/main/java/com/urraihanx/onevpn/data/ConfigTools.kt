@@ -76,7 +76,7 @@ object ConfigTools {
                 kept.add(line)
                 continue
             }
-            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || Regex("^\\\\s*cipher\\\\s+bf-cbc\\\\b", RegexOption.IGNORE_CASE).containsMatchIn(line))) continue
+            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || Regex("^\\s*cipher\\s+bf-cbc\\b", RegexOption.IGNORE_CASE).containsMatchIn(line))) continue
             kept.add(line)
         }
         var cfg = kept.joinToString("\n").trim()
@@ -290,22 +290,28 @@ object ConfigTools {
      */
     fun applyWireGuardTunnel(conf: String, o: TunnelOptions): String {
         val base = applyWireGuardOptions(conf, o.dns, o.splitMode, o.splitApps)
-        if (o.mtu == 0 && !o.allowLan && !o.blockIpv6) return base
-
         val lanBlocks = if (o.allowLan) ipv4WithoutPrivate() else emptyList()
         val out = ArrayList<String>()
         var inInterface = false
-        for (line in base.split('\n')) {
+        var inPeer = false
+        var keepaliveAdded = false
+        for (line in base.split('\\n')) {
             val t = line.trim()
             if (t.startsWith("[") && t.endsWith("]")) {
+                if (inPeer && !keepaliveAdded) {
+                    out.add("PersistentKeepalive = 25")
+                    keepaliveAdded = true
+                }
                 inInterface = t.equals("[Interface]", ignoreCase = true)
+                inPeer = t.equals("[Peer]", ignoreCase = true)
                 out.add(line)
                 if (inInterface && o.mtu != 0) out.add("MTU = ${o.mtu}")
                 continue
             }
             val key = t.substringBefore('=').trim().lowercase()
             if (inInterface && o.mtu != 0 && key == "mtu") continue
-            if (!inInterface && key == "allowedips") {
+            if (inPeer && key == "persistentkeepalive") keepaliveAdded = true
+            if (inPeer && key == "allowedips") {
                 val items = t.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 val full = "0.0.0.0/0" in items
                 val next = ArrayList<String>()
@@ -318,6 +324,7 @@ object ConfigTools {
             }
             out.add(line)
         }
-        return out.joinToString("\n")
+        if (inPeer && !keepaliveAdded) out.add("PersistentKeepalive = 25")
+        return out.joinToString("\\n")
     }
 }
