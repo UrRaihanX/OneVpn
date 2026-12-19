@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayInputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
  * WireGuard backend using the official userspace [GoBackend]. The backend's own
@@ -74,6 +76,37 @@ class WireGuardEngine(
                     if (stopRequested) {
                         runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
                         _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                        return@withLock
+                    }
+                    _events.tryEmit(EngineEvent.StageChanged(Stage.AUTHENTICATING, "Verifying WireGuard handshake"))
+                    // Generate outbound traffic so the peer can respond and establish its handshake.
+                    listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { host ->
+                        runCatching {
+                            Socket().use { socket ->
+                                socket.connect(InetSocketAddress(host, 443), 900)
+                            }
+                        }
+                    }
+                    val deadline = System.nanoTime() +
+                        options.connectTimeoutSec.coerceIn(8, 20) * 1_000_000_000L
+                    var received = false
+                    while (!stopRequested && System.nanoTime() < deadline) {
+                        if (backend.getStatistics(tunnel).totalRx() > 0L) {
+                            received = true
+                            break
+                        }
+                        delay(500)
+                    }
+                    if (stopRequested) {
+                        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                        return@withLock
+                    }
+                    if (!received) {
+                        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                        running = false
+                        _events.tryEmit(EngineEvent.Failure("WireGuard handshake timed out. No inbound tunnel traffic was received.", ErrorKind.TIMEOUT))
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
                         return@withLock
                     }
                     running = true
