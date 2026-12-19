@@ -299,15 +299,15 @@ class ServerRepository(
         if (server.imported) {
             val f = File(importDir, safeName(server.id) + ".cfg")
             if (!f.exists()) throw IOException("Imported profile file is missing.")
-            return@withContext f.readText()
+            return@withContext SecureStore.decrypt(f.readText())
         }
         val cached = File(configDir, safeName(server.id) + "_" + safeName(server.version) + ".cfg")
-        if (cached.exists() && cached.length() > 0) return@withContext cached.readText()
+        if (cached.exists() && cached.length() > 0) return@withContext SecureStore.decrypt(cached.readText())
 
         val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
         if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
         val prepared = prepare(server.vpnType, body)
-        cached.writeText(prepared)
+        cached.writeText(SecureStore.encrypt(prepared))
         prepared
     }
 
@@ -344,7 +344,7 @@ class ServerRepository(
         }
         val id = "import-" + UUID.randomUUID().toString().take(8)
         val name = displayName.substringBeforeLast('.').ifBlank { "Imported profile" }
-        File(importDir, safeName(id) + ".cfg").writeText(prepared)
+        File(importDir, safeName(id) + ".cfg").writeText(SecureStore.encrypt(prepared))
 
         val server = Server(
             id = id,
