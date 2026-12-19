@@ -79,6 +79,9 @@ class VpnController(
     private var timeoutJob: Job? = null
     private var retryJob: Job? = null
     private var userStopped = false
+    private var timedOut = false
+    private val failedServerIds = linkedSetOf<String>()
+    private var failoverAttempts = 0
     private var autoRetries = 0
     private var connectedAt = 0L
     private var switchJob: Job? = null
@@ -117,6 +120,9 @@ class VpnController(
 
     fun disconnect() {
         userStopped = true
+        timedOut = false
+        failedServerIds.clear()
+        failoverAttempts = 0
         awaitingNetwork = false
         preferredRetry = null
         switchJob?.cancel()
@@ -233,6 +239,7 @@ class VpnController(
                 waitUntilIdle()
             }
             userStopped = false
+            timedOut = false
             if (!isAutoRetry) autoRetries = 0
             settings.update { it.copy(selectedId = server.id) }
             _state.update {
@@ -248,6 +255,10 @@ class VpnController(
                 cancelTimeout()
                 fail(e.message ?: "Could not load the server profile.", ErrorKind.OTHER)
                 _state.update { it.reset(keepError = true) }
+                if (!server.imported) {
+                    failedServerIds.add(server.id)
+                    scheduleFailover()
+                }
                 return@withLock
             }
             val config = raw
@@ -357,6 +368,9 @@ class VpnController(
                     StatusAlerts.post(app, StatusAlerts.Kind.CONNECTED, prev.server?.name.orEmpty())
                 }
                 connectedAt = System.currentTimeMillis()
+                timedOut = false
+                failedServerIds.clear()
+                failoverAttempts = 0
                 _state.update {
                     it.copy(
                         stage = Stage.CONNECTED,
@@ -404,7 +418,13 @@ class VpnController(
                     }
                     if (settings.current.killSwitch) KillSwitchService.start(app)
                 }
-                maybeAutoReconnect(server, wasConnected, event.intended)
+                if (timedOut && !userStopped && server != null && !server.imported) {
+                    failedServerIds.add(server.id)
+                    timedOut = false
+                    scheduleFailover()
+                } else {
+                    maybeAutoReconnect(server, wasConnected, event.intended)
+                }
             }
             else -> {
                 // Late engine chatter after the user pressed Disconnect.
@@ -436,7 +456,9 @@ class VpnController(
             delay(settings.current.connectTimeoutSec * 1000L)
             val stage = _state.value.stage
             if (stage != Stage.CONNECTED && stage != Stage.IDLE) {
-                userStopped = true
+                timedOut = true
+                val timedOutServer = _state.value.server
+                if (timedOutServer != null && !timedOutServer.imported) failedServerIds.add(timedOutServer.id)
                 fail("Connection timed out. Please try another server.", ErrorKind.TIMEOUT)
                 val engine = active
                 if (engine == null) {
@@ -452,6 +474,18 @@ class VpnController(
     private fun cancelTimeout() {
         timeoutJob?.cancel()
         timeoutJob = null
+    }
+
+    private fun scheduleFailover() {
+        if (userStopped || failoverAttempts >= MAX_FAILOVER_ATTEMPTS) return
+        failoverAttempts++
+        scope.launch {
+            val next = picker.pickBest(excludeIds = failedServerIds)?.server ?: return@launch
+            if (!userStopped && _state.value.stage == Stage.IDLE) {
+                AppLog.i(TAG, "Failing over to ${next.name} (attempt $failoverAttempts)")
+                doConnect(next, isAutoRetry = true)
+            }
+        }
     }
 
     private fun maybeAutoReconnect(server: Server?, wasConnected: Boolean, intended: Boolean) {
@@ -501,6 +535,7 @@ class VpnController(
         const val TAG = "VpnController"
         const val NETWORK_SETTLE_MS = 2_500L
         const val MAX_AUTO_RETRIES = 3
+        const val MAX_FAILOVER_ATTEMPTS = 2
         const val STABLE_SESSION_MS = 120_000L
         const val MIN_RECORDED_MS = 3_000L
         const val HISTORY_LEN = 60
