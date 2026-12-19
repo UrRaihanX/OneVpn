@@ -18,7 +18,7 @@ object AppLog {
     private val lock = Any()
     private val lines = ArrayDeque<String>()
     private val time = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
-    private val secret = Regex("""(?i)\b(password|passwd|pass|username|user|auth-user-pass)\b(\s*[=:]\s*|\s+)\S+""")
+    private val secret = Regex("""(?i)\\b(privatekey|presharedkey|password|passwd|pass|username|user|auth-user-pass|secret|token|proxy_pass)\\b(\\s*[=:]\\s*|\\s+)\\S+""")
 
     /** Debug lines are only kept while verbose logging is on. Set from [Settings]. */
     @Volatile
