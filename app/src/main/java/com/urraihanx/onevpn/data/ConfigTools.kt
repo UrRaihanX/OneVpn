@@ -14,7 +14,11 @@ object ConfigTools {
     )
 
     private val dangerousDirective = Regex(
-        """^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin)\b""",
+        """^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin|setenv|management|askpass|pkcs11-providers|engine)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val weakCipherDirective = Regex(
+        """^\s*cipher\s+(bf-cbc|des-[^\s]+|rc2-[^\s]+|none)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val remoteLine = Regex("""^remote\s+([^\s#;]+)\s+(\d+)""", RegexOption.MULTILINE)
@@ -76,13 +80,13 @@ object ConfigTools {
                 kept.add(line)
                 continue
             }
-            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || Regex("^\\s*cipher\\s+bf-cbc\\b", RegexOption.IGNORE_CASE).containsMatchIn(line))) continue
+            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || weakCipherDirective.containsMatchIn(line))) continue
             kept.add(line)
         }
         var cfg = kept.joinToString("\n").trim()
         require(extractRemote(cfg) != null) { "Invalid .ovpn: missing valid remote host/port." }
 
-        val safeCiphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC"
+        val safeCiphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC"
         cfg = cfg.lineSequence()
             .filterNot { line ->
                 val key = line.trim().substringBefore(' ').lowercase()

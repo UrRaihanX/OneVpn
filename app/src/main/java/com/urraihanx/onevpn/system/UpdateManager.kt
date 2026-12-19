@@ -3,6 +3,7 @@ package com.urraihanx.onevpn.system
 import com.urraihanx.onevpn.BuildConfig
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -94,7 +95,14 @@ class UpdateManager(
                     }
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                check(actual.equals(expected, ignoreCase = true)) { "APK checksum mismatch. File rejected." }
+                if (!actual.equals(expected, ignoreCase = true)) {
+                    temp.delete()
+                    error("APK checksum mismatch. File rejected.")
+                }
+                if (!verifyApkSignatureMatchesCurrentApp(temp)) {
+                    temp.delete()
+                    error("APK signing certificate mismatch. Update rejected.")
+                }
                 if (target.exists()) target.delete()
                 check(temp.renameTo(target)) { "Could not finalize APK file" }
                 target
@@ -104,6 +112,54 @@ class UpdateManager(
             AppLog.e(TAG, "APK download/verification failed", e)
             _download.value = UpdateDownloadState.Failed(e.message ?: "Update failed")
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyApkSignatureMatchesCurrentApp(apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val installedDigests = signingDigestsForInstalled(pm, context.packageName)
+            val archiveDigests = signingDigestsForArchive(pm, apkFile.absolutePath)
+            installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() &&
+                installedDigests.any { it in archiveDigests }
+        } catch (e: Exception) {
+            AppLog.e(TAG, "APK signature check failed", e)
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingDigestsForInstalled(pm: PackageManager, pkg: String): Set<String> {
+        val info = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+        }
+        return extractCertDigests(info)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingDigestsForArchive(pm: PackageManager, path: String): Set<String> {
+        val info = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+        } ?: return emptySet()
+        return extractCertDigests(info)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractCertDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= 28) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
     }
 
     fun canInstallPackages(): Boolean =

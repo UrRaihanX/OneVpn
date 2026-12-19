@@ -23,6 +23,18 @@ android {
         resourceConfigurations += setOf("en", "bn")
     }
 
+    signingConfigs {
+        val keystorePath = System.getenv("KEYSTORE_FILE")
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -31,9 +43,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Debug key keeps the APK installable without a private keystore.
-            // Swap for a real signingConfig before any store release.
-            signingConfig = signingConfigs.getByName("debug")
+            // Uses production keystore from CI secrets when provided; falls back to debug key for local/PR builds.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

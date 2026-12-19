@@ -1,0 +1,89 @@
+package com.urraihanx.onevpn.ui
+
+import com.urraihanx.onevpn.data.AppLog
+import com.urraihanx.onevpn.data.ConfigTools
+import com.urraihanx.onevpn.data.DNS_OFF
+import com.urraihanx.onevpn.data.Prefs
+import com.urraihanx.onevpn.data.SplitMode
+import com.urraihanx.onevpn.vpn.TunnelOptions
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SecurityFixesTest {
+
+    @Test
+    fun appLogRedactsSecrets() {
+        AppLog.clear()
+        AppLog.i("Test", "PrivateKey = SuperSecretKey123 password: MyPassword99 proxy_pass=HiddenPass")
+        val line = AppLog.snapshot().last()
+        assertFalse("PrivateKey leaked: $line", line.contains("SuperSecretKey123"))
+        assertFalse("Password leaked: $line", line.contains("MyPassword99"))
+        assertFalse("Proxy pass leaked: $line", line.contains("HiddenPass"))
+        assertTrue(line.contains("PrivateKey=***"))
+        assertTrue(line.contains("password=***"))
+        assertTrue(line.contains("proxy_pass=***"))
+    }
+
+    @Test
+    fun effectiveDnsHonorsDnsLeakProtectionToggle() {
+        val enabled = Prefs(dnsMode = DNS_OFF, threatProtection = false, dnsLeakProtection = true)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), enabled.effectiveDns())
+
+        val disabled = Prefs(dnsMode = DNS_OFF, threatProtection = false, dnsLeakProtection = false)
+        assertEquals(emptyList<String>(), disabled.effectiveDns())
+    }
+
+    @Test
+    fun sanitizeOvpnStripsDangerousDirectivesAndWeakCiphers() {
+        val raw = """
+            client
+            dev tun
+            proto udp
+            remote 203.0.113.10 1194
+            script-security 2
+            up /tmp/evil.sh
+            setenv FOO bar
+            management 127.0.0.1 7505
+            cipher BF-CBC
+            cipher DES-EDE3-CBC
+            cipher none
+        """.trimIndent()
+        val sanitized = ConfigTools.sanitizeOvpn(raw)
+        assertFalse(sanitized.contains("script-security"))
+        assertFalse(sanitized.contains("/tmp/evil.sh"))
+        assertFalse(sanitized.contains("setenv"))
+        assertFalse(sanitized.contains("management"))
+        assertFalse(sanitized.contains("BF-CBC"))
+        assertFalse(sanitized.contains("DES-EDE3-CBC"))
+        assertFalse(sanitized.contains("cipher none"))
+        assertTrue(sanitized.contains("data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC"))
+    }
+
+    @Test
+    fun wireGuardTunnelAppliesIpv6AndSplitTunneling() {
+        val conf = """
+            [Interface]
+            PrivateKey = abcdef
+            Address = 10.0.0.2/32
+
+            [Peer]
+            PublicKey = xyz
+            Endpoint = 203.0.113.10:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        val out = ConfigTools.applyWireGuardTunnel(
+            conf,
+            TunnelOptions(
+                dns = listOf("1.1.1.1"),
+                splitMode = SplitMode.ONLY,
+                splitApps = setOf("com.example.browser"),
+                blockIpv6 = true,
+            ),
+        )
+        assertTrue(out.contains("DNS = 1.1.1.1"))
+        assertTrue(out.contains("IncludedApplications = com.example.browser"))
+        assertTrue(out.contains("::/0"))
+    }
+}

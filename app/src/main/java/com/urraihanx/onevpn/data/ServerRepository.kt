@@ -101,7 +101,7 @@ class ServerRepository(
 
     private fun commit(servers: List<Server>): SyncResult {
         val sorted = servers.sortedWith(compareBy<Server>({ it.country }, { it.name }))
-        runCatching { cacheFile.writeText(json.encodeToString(serverListSerializer, sorted)) }
+        runCatching { cacheFile.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, sorted))) }
         pruneConfigCache(sorted)
         return SyncResult(sorted, false, null)
     }
@@ -360,14 +360,14 @@ class ServerRepository(
             imported = true,
         )
         val all = loadImported() + server
-        importedIndex.writeText(json.encodeToString(serverListSerializer, all))
+        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, all)))
         server
     }
 
     suspend fun removeImported(id: String) = withContext(Dispatchers.IO) {
         File(importDir, safeName(id) + ".cfg").delete()
         val rest = loadImported().filterNot { it.id == id }
-        importedIndex.writeText(json.encodeToString(serverListSerializer, rest))
+        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
     }
 
     // ---- latency ----------------------------------------------------------
@@ -422,8 +422,10 @@ class ServerRepository(
 
     private fun readList(file: File): List<Server> {
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString(serverListSerializer, file.readText()) }
-            .getOrDefault(emptyList())
+        return runCatching {
+            val raw = SecureStore.decrypt(file.readText())
+            if (raw.isBlank()) emptyList() else json.decodeFromString(serverListSerializer, raw)
+        }.getOrDefault(emptyList())
     }
 
     private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")

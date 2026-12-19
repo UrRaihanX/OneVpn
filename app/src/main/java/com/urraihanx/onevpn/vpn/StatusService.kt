@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.urraihanx.onevpn.MainActivity
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
+import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.ui.formatSpeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,9 +39,17 @@ class StatusService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val controller = (application as OneVpnApp).controller
+        val app = application as OneVpnApp
+        val controller = app.controller
         if (intent?.action == ACTION_DISCONNECT) {
-            controller.disconnect()
+            if (app.settings.current.appLockEnabled && AppLock.locked.value) {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            } else {
+                controller.disconnect()
+            }
         }
         ensureChannel()
         goForeground(build(controller.state.value))

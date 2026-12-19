@@ -145,7 +145,7 @@ data class Prefs(
         val custom = dnsServers()
         if (custom.isNotEmpty()) return custom
         if (threatProtection) return ConfigTools.dnsPresets.getValue("adguard")
-        return LEAK_PROTECTION_DNS
+        return if (dnsLeakProtection) LEAK_PROTECTION_DNS else emptyList()
     }
 
     /** True when Threat protection is on but Custom DNS is overriding it. */
@@ -192,7 +192,7 @@ class Settings(context: Context) {
 
     private fun load(): Prefs = Prefs(
         selectedId = sp.getString("selected_id", null),
-        autoReconnect = true,
+        autoReconnect = sp.getBoolean("auto_reconnect", true),
         favorites = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet(),
         lastSyncMillis = sp.getLong("last_sync", 0L),
         // Installs that predate the intro already have these keys, so they never see it.
@@ -209,8 +209,8 @@ class Settings(context: Context) {
 
         killSwitch = sp.getBoolean("kill_switch", true),
         threatProtection = sp.getBoolean("threat_protection", false),
-        dnsLeakProtection = true,
-        blockIpv6 = true,
+        dnsLeakProtection = sp.getBoolean("dns_leak", true),
+        blockIpv6 = sp.getBoolean("block_ipv6", true),
         appLockEnabled = sp.getBoolean("app_lock", false),
         appLockBiometric = sp.getBoolean("app_lock_bio", false),
         pinHash = sp.getString("pin_hash", "") ?: "",
@@ -232,7 +232,7 @@ class Settings(context: Context) {
 
         liveSpeedNotification = sp.getBoolean("live_speed", true),
         statusAlerts = sp.getBoolean("status_alerts", true),
-        autoRefreshServers = true,
+        autoRefreshServers = sp.getBoolean("auto_refresh", true),
 
         theme = enumOf(sp.getString("theme", null), ThemeMode.SYSTEM),
         accent = sp.getString("accent", "cyan") ?: "cyan",

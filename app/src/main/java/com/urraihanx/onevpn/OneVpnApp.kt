@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /** Process-wide singletons. The VPN outlives any Activity, so state lives here. */
 class OneVpnApp : Application() {
@@ -39,7 +40,11 @@ class OneVpnApp : Application() {
         super.onCreate()
         settings = Settings(this)
         history = HistoryStore(this)
-        val http = OkHttpClient()
+        val http = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
         repository = ServerRepository(this, http)
         picker = ServerPicker(repository, settings)
         controller = VpnController(this, repository, settings, history, appScope, picker)

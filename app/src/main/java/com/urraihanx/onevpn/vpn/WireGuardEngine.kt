@@ -4,6 +4,7 @@ import android.content.Context
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Server
+import com.urraihanx.onevpn.data.SplitMode
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
@@ -33,7 +34,8 @@ class WireGuardEngine(
     private val scope: CoroutineScope,
 ) : VpnEngine {
 
-    private val backend = GoBackend(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val backend = GoBackend(appContext)
 
     private val tunnel = object : Tunnel {
         override fun getName(): String = TUNNEL_NAME
@@ -78,36 +80,51 @@ class WireGuardEngine(
                         _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
                         return@withLock
                     }
-                    _events.tryEmit(EngineEvent.StageChanged(Stage.AUTHENTICATING, "Verifying WireGuard handshake"))
-                    // Generate outbound traffic so the peer can respond and establish its handshake.
-                    listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { host ->
-                        runCatching {
-                            Socket().use { socket ->
-                                socket.connect(InetSocketAddress(host, 443), 900)
+                    val selfExcludedFromTunnel = options.splitActive &&
+                        options.splitMode == SplitMode.ONLY &&
+                        appContext.packageName !in options.splitApps
+                    if (selfExcludedFromTunnel) {
+                        // In ONLY split-tunnel mode, sockets opened by OneVPN bypass the tunnel,
+                        // so probing external IPs would leak outside the VPN and never increment rx.
+                        AppLog.i("WireGuard", "Skipping active handshake probe in ONLY split-tunnel mode")
+                        if (backend.getState(tunnel) != Tunnel.State.UP) {
+                            running = false
+                            _events.tryEmit(EngineEvent.Failure("WireGuard tunnel did not come up.", ErrorKind.OTHER))
+                            _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
+                            return@withLock
+                        }
+                    } else {
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.AUTHENTICATING, "Verifying WireGuard handshake"))
+                        // Generate outbound traffic so the peer can respond and establish its handshake.
+                        listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { host ->
+                            runCatching {
+                                Socket().use { socket ->
+                                    socket.connect(InetSocketAddress(host, 443), 900)
+                                }
                             }
                         }
-                    }
-                    val deadline = System.nanoTime() +
-                        options.connectTimeoutSec.coerceIn(8, 20) * 1_000_000_000L
-                    var received = false
-                    while (!stopRequested && System.nanoTime() < deadline) {
-                        if (backend.getStatistics(tunnel).totalRx() > 0L) {
-                            received = true
-                            break
+                        val deadline = System.nanoTime() +
+                            options.connectTimeoutSec.coerceIn(8, 20) * 1_000_000_000L
+                        var received = false
+                        while (!stopRequested && System.nanoTime() < deadline) {
+                            if (backend.getStatistics(tunnel).totalRx() > 0L) {
+                                received = true
+                                break
+                            }
+                            delay(500)
                         }
-                        delay(500)
-                    }
-                    if (stopRequested) {
-                        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
-                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
-                        return@withLock
-                    }
-                    if (!received) {
-                        runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
-                        running = false
-                        _events.tryEmit(EngineEvent.Failure("WireGuard handshake timed out. No inbound tunnel traffic was received.", ErrorKind.TIMEOUT))
-                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
-                        return@withLock
+                        if (stopRequested) {
+                            runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                            _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                            return@withLock
+                        }
+                        if (!received) {
+                            runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
+                            running = false
+                            _events.tryEmit(EngineEvent.Failure("WireGuard handshake timed out. No inbound tunnel traffic was received.", ErrorKind.TIMEOUT))
+                            _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
+                            return@withLock
+                        }
                     }
                     running = true
                     _events.tryEmit(EngineEvent.StageChanged(Stage.CONNECTED, "Traffic is going through the tunnel"))
