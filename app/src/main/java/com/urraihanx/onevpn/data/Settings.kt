@@ -207,7 +207,7 @@ class Settings(context: Context) {
         connectTimeoutSec = sp.getInt("connect_timeout", 25).takeIf { it in CONNECT_TIMEOUT_CHOICES } ?: 25,
         serverSelection = enumOf(sp.getString("server_selection", null), ServerSelection.FASTEST),
 
-        killSwitch = sp.getBoolean("kill_switch", false),
+        killSwitch = sp.getBoolean("kill_switch", true),
         threatProtection = sp.getBoolean("threat_protection", false),
         dnsLeakProtection = true,
         blockIpv6 = true,
