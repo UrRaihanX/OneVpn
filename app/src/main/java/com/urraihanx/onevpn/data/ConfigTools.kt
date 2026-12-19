@@ -88,9 +88,9 @@ object ConfigTools {
                 val key = line.trim().substringBefore(' ').lowercase()
                 key == "data-ciphers" || key == "data-ciphers-fallback"
             }
-            .joinToString("\\n")
+            .joinToString("\n")
             .trimEnd()
-        cfg += "\\ndata-ciphers $safeCiphers\\ndata-ciphers-fallback AES-256-GCM\\n"
+        cfg += "\ndata-ciphers $safeCiphers\ndata-ciphers-fallback AES-256-GCM\n"
         return cfg
     }
 
@@ -200,13 +200,13 @@ object ConfigTools {
      * The directives are parsed by the engine's own config parser.
      */
     fun applyOpenVpnOptions(conf: String, proxy: ProxyConfig?, connectTimeoutSec: Int): String {
-        val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\\n]"), ""), password = proxy.password.replace(Regex("[\\r\\n]"), ""))
+        val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\n]"), ""), password = proxy.password.replace(Regex("[\\r\n]"), ""))
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
             extractProtocol(conf, "UDP") == "TCP"
         val safeProxy = proxy?.copy(
-            host = proxy.host.replace(Regex("[\\\\r\\n]"), "").trim(),
-            user = proxy.user.replace(Regex("[\\\\r\\n]"), ""),
-            password = proxy.password.replace(Regex("[\\\\r\\n]"), ""),
+            host = proxy.host.replace(Regex("[\\\\r\n]"), "").trim(),
+            user = proxy.user.replace(Regex("[\\\\r\n]"), ""),
+            password = proxy.password.replace(Regex("[\\\\r\n]"), ""),
         )
         val out = ArrayList<String>()
         var skipBlock: String? = null
@@ -295,7 +295,7 @@ object ConfigTools {
         var inInterface = false
         var inPeer = false
         var keepaliveAdded = false
-        for (line in base.split('\\n')) {
+        for (line in base.split('\n')) {
             val t = line.trim()
             if (t.startsWith("[") && t.endsWith("]")) {
                 if (inPeer && !keepaliveAdded) {
@@ -325,6 +325,6 @@ object ConfigTools {
             out.add(line)
         }
         if (inPeer && !keepaliveAdded) out.add("PersistentKeepalive = 25")
-        return out.joinToString("\\n")
+        return out.joinToString("\n")
     }
 }
