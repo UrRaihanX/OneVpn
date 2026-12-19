@@ -1,6 +1,16 @@
 package com.urraihanx.onevpn.system
 
 import com.urraihanx.onevpn.BuildConfig
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.Settings
 import kotlinx.coroutines.Dispatchers
@@ -24,15 +34,105 @@ sealed interface UpdateResult {
     data object UpToDate : UpdateResult
     /** The repository has no published release yet (HTTP 404). */
     data object NoRelease : UpdateResult
-    data class Available(val version: String, val notes: String, val downloadUrl: String, val pageUrl: String) : UpdateResult
+    data class Available(val version: String, val notes: String, val downloadUrl: String, val pageUrl: String, val sha256: String? = null) : UpdateResult
     data class Failed(val reason: String) : UpdateResult
 }
 
-/** Checks https://api.github.com/repos/UrRaihanX/OneVpn/releases/latest against BuildConfig.VERSION_NAME. */
+/** Checks releases and securely stages verified APK updates. */
+sealed interface UpdateDownloadState {
+    data object Idle : UpdateDownloadState
+    data class Downloading(val percent: Int, val bytes: Long, val total: Long) : UpdateDownloadState
+    data object Verifying : UpdateDownloadState
+    data class Ready(val file: File) : UpdateDownloadState
+    data class Failed(val reason: String) : UpdateDownloadState
+}
+
 class UpdateManager(
+    private val context: Context,
     private val client: OkHttpClient,
     private val settings: Settings,
 ) {
+    private val _download = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    val download: StateFlow<UpdateDownloadState> = _download.asStateFlow()
+
+    suspend fun download(update: UpdateResult.Available) {
+        _download.value = UpdateDownloadState.Downloading(0, 0, 0)
+        try {
+            val file = withContext(Dispatchers.IO) {
+                val expected = update.sha256 ?: error("Release SHA-256 checksum missing. APK download was stopped.")
+                val folder = File(context.cacheDir, "updates").apply { mkdirs() }
+                val temp = File(folder, "onevpn-update.apk.part")
+                val target = File(folder, "onevpn-update.apk")
+                val request = Request.Builder().url(update.downloadUrl)
+                    .header("User-Agent", "OneVPN/" + BuildConfig.VERSION_NAME).build()
+                client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "APK download failed: HTTP " + response.code }
+                    val body = response.body ?: error("Empty APK response")
+                    val total = body.contentLength().coerceAtLeast(0)
+                    var count = 0L
+                    body.byteStream().use { input ->
+                        temp.outputStream().buffered().use { output ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                count += n
+                                val percent = if (total > 0) ((count * 100) / total).toInt().coerceIn(0, 100) else -1
+                                _download.value = UpdateDownloadState.Downloading(percent, count, total)
+                            }
+                        }
+                    }
+                    check(count > 0) { "Downloaded APK is empty" }
+                }
+                _download.value = UpdateDownloadState.Verifying
+                val digest = MessageDigest.getInstance("SHA-256")
+                temp.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                check(actual.equals(expected, ignoreCase = true)) { "APK checksum mismatch. File rejected." }
+                if (target.exists()) target.delete()
+                check(temp.renameTo(target)) { "Could not finalize APK file" }
+                target
+            }
+            _download.value = UpdateDownloadState.Ready(file)
+        } catch (e: Exception) {
+            AppLog.e(TAG, "APK download/verification failed", e)
+            _download.value = UpdateDownloadState.Failed(e.message ?: "Update failed")
+        }
+    }
+
+    fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermissionSettings() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun installDownloaded(): Boolean {
+        val ready = _download.value as? UpdateDownloadState.Ready ?: return false
+        if (!canInstallPackages()) {
+            openInstallPermissionSettings()
+            return false
+        }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", ready.file)
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        return true
+    }
+
+    fun resetDownload() { _download.value = UpdateDownloadState.Idle }
+
     private val _result = MutableStateFlow<UpdateResult>(UpdateResult.Idle)
     val result: StateFlow<UpdateResult> = _result.asStateFlow()
 
@@ -82,9 +182,12 @@ class UpdateManager(
                     ?.map { it as JsonObject }
                     ?.firstOrNull { it["name"]?.jsonPrimitive?.content?.endsWith(".apk", ignoreCase = true) == true }
                     ?.get("browser_download_url")?.jsonPrimitive?.content
+                val notes = root["body"]?.let { (it as? JsonPrimitive)?.content }.orEmpty().take(1500)
+                val checksum = Regex("(?i)SHA256\\s*[:=]\\s*([a-f0-9]{64})").find(notes)?.groupValues?.get(1)
                 UpdateResult.Available(
                     version = tag.removePrefix("v").removePrefix("V"),
-                    notes = root["body"]?.let { (it as? JsonPrimitive)?.content }.orEmpty().take(1500),
+                    notes = notes,
+                    sha256 = checksum,
                     downloadUrl = apk ?: page,
                     pageUrl = page,
                 )
