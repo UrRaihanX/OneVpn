@@ -453,4 +453,6 @@
     <string name="update_install">Install</string>
     <string name="update_allow_install">Allow installs</string>
     <string name="update_download_failed">Download or verification failed</string>
+    <string name="update_release_only">Open release page</string>
+    <string name="update_checksum_missing">This release has no SHA-256 checksum, so in-app installation is disabled.</string>
 </resources>
