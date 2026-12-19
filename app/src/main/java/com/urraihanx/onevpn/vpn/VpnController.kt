@@ -467,6 +467,7 @@ class VpnController(
                 val engine = active
                 if (engine == null) {
                     _state.update { it.reset(keepError = true) }
+                    if (timedOutServer != null && !timedOutServer.imported) scheduleFailover()
                 } else {
                     _state.update { it.copy(stage = Stage.DISCONNECTING, detail = "Closing tunnel") }
                     engine.stop()
