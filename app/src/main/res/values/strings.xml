@@ -442,4 +442,15 @@
     <string name="pin_delete">Delete last digit</string>
     <string name="pin_entered">%1$d digits entered</string>
     <string name="cd_filters">Filters</string>
+    <string name="update_download_desc">Download the APK directly, then verify its SHA-256 checksum before installation.</string>
+    <string name="update_progress_percent">Downloading update. %1$d%%</string>
+    <string name="update_progress_unknown">Downloading update…</string>
+    <string name="update_progress_size">%1$s of %2$s</string>
+    <string name="update_verifying">Verifying APK</string>
+    <string name="update_verifying_desc">Checking the downloaded file against the release SHA-256 checksum.</string>
+    <string name="update_ready">Update downloaded and verified</string>
+    <string name="update_ready_desc">The APK is ready. Android will ask you to confirm installation.</string>
+    <string name="update_install">Install</string>
+    <string name="update_allow_install">Allow installs</string>
+    <string name="update_download_failed">Download or verification failed</string>
 </resources>
