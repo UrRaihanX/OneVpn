@@ -306,6 +306,10 @@ class VpnController(
             StatusService.stop(app)
             fail(e.message ?: "Could not start the VPN.", ErrorKind.OTHER)
             _state.update { it.reset(keepError = true) }
+            if (!server.imported) {
+                failedServerIds.add(server.id)
+                scheduleFailover()
+            }
         }
     }
 
