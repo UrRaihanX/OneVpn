@@ -236,6 +236,7 @@ fun AppPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 
 @Composable
 fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheCleared: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     val cacheBytes by vm.cacheBytes.collectAsState()
     val history by vm.history.collectAsState()
     val update by vm.update.collectAsState()
@@ -334,7 +335,7 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
                                 stringResource(R.string.update_checksum_missing),
                                 stringResource(R.string.open),
                             ) {
-                                LocalContext.current.openExternal(
+                                ctx.openExternal(
                                     android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl)),
                                 )
                             }
