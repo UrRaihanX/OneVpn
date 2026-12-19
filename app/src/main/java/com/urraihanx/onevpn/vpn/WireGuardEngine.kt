@@ -104,7 +104,7 @@ class WireGuardEngine(
                             }
                         }
                         val deadline = System.nanoTime() +
-                            options.connectTimeoutSec.coerceIn(8, 20) * 1_000_000_000L
+                            options.connectTimeoutSec.coerceIn(8, 30) * 1_000_000_000L
                         var received = false
                         while (!stopRequested && System.nanoTime() < deadline) {
                             if (backend.getStatistics(tunnel).totalRx() > 0L) {

@@ -455,4 +455,20 @@
     <string name="update_download_failed">ডাউনলোড বা যাচাই ব্যর্থ হয়েছে</string>
     <string name="update_release_only">রিলিজ পেজ খুলুন</string>
     <string name="update_checksum_missing">এই রিলিজে SHA-256 চেকসাম নেই, তাই অ্যাপের ভেতর থেকে ইনস্টল বন্ধ রাখা হয়েছে।</string>
+
+    <!-- Compact Settings hub -->
+    <string name="set_vpn_protocol">ভিপিএন প্রোটোকল</string>
+    <string name="set_proto_automatic">স্বয়ংক্রিয়</string>
+    <string name="set_auto_connect">অটো কানেক্ট</string>
+    <string name="set_security">নিরাপত্তা</string>
+    <string name="set_kill_switch">কিল সুইচ</string>
+    <string name="set_always_on_vpn">অলওয়েজ-অন ভিপিএন</string>
+    <string name="set_dns">ডিএনএস</string>
+    <string name="set_allow_local_network">লোকাল নেটওয়ার্ক অনুমতি</string>
+    <string name="set_personalize">পার্সোনালাইজ</string>
+    <string name="set_import_sub">.ovpn · .conf</string>
+    <string name="set_import_btn">ইমপোর্ট</string>
+    <string name="set_tools">টুলস</string>
+    <string name="set_logs_viewer">লগ ভিউয়ার</string>
+    <string name="set_check_updates">আপডেট চেক করুন</string>
 </resources>

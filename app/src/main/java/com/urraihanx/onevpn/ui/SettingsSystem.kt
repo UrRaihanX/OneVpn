@@ -678,3 +678,160 @@ fun LogsPage(onBack: () -> Unit) {
         )
     }
 }
+
+
+// ---- minimal subpages: appearance and updates ------------------------------
+
+@Composable
+fun AppearancePage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
+    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader(stringResource(R.string.group_appearance), onBack)
+
+        Panel(Modifier.padding(top = Space.sm)) {
+            ValueRow(stringResource(R.string.theme_title), themeLabel(prefs.theme)) { dialog = "theme" }
+            RowDivider()
+            Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md)) {
+                Text(stringResource(R.string.accent_title), color = Ov.text, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(Space.md))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (option in accentOptions) {
+                        val selected = option.key == prefs.accent
+                        val swatch = if (Ov.isDark) option.onDark else option.onLight
+                        val ring by animateColorAsState(if (selected) Ov.text else Ov.line, tween(160), label = "ring")
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(OvShape.md)
+                                .selectable(selected = selected, role = Role.RadioButton) { vm.setAccent(option.key) }
+                                .padding(Space.xs),
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .background(swatch, CircleShape)
+                                    .border(if (selected) 3.dp else 1.dp, ring, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Ov.onAccent)
+                            }
+                            Spacer(Modifier.height(Space.xs))
+                            Text(option.label, color = if (selected) Ov.text else Ov.faint, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            RowDivider()
+            SwitchRow(stringResource(R.string.animations), stringResource(R.string.animations_desc), prefs.animations, onChange = vm::setAnimations)
+        }
+        Hint(stringResource(R.string.animations_system_hint))
+        Spacer(Modifier.height(Space.xxl))
+    }
+
+    if (dialog == "theme") {
+        ChoiceDialog(
+            title = stringResource(R.string.theme_title),
+            options = ThemeMode.entries.map { Triple(it, themeLabel(it), stringResource(themeDesc(it))) },
+            selected = prefs.theme,
+            onSelect = vm::setTheme,
+            onDismiss = { dialog = null },
+        )
+    }
+}
+
+@Composable
+fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
+    val update by vm.update.collectAsState()
+    val download by vm.updateDownload.collectAsState()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader(stringResource(R.string.set_check_updates), onBack)
+
+        Panel(Modifier.padding(top = Space.sm)) {
+            Row(Modifier.padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Filled.Security, size = 46)
+                Spacer(Modifier.size(Space.md))
+                Column {
+                    Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                        color = Ov.accent,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            RowDivider()
+            ActionRow(
+                stringResource(R.string.set_check_updates),
+                updateStatus(update, prefs.lastUpdateCheckMillis),
+                stringResource(R.string.check_now),
+                busy = update is UpdateResult.Checking,
+            ) { vm.checkForUpdates() }
+
+            when (val state = download) {
+                UpdateDownloadState.Idle -> Unit
+                is UpdateDownloadState.Downloading -> {
+                    RowDivider()
+                    Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md)) {
+                        Text(
+                            if (state.percent >= 0) stringResource(R.string.update_progress_percent, state.percent)
+                            else stringResource(R.string.update_progress_unknown),
+                            color = Ov.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(Space.sm))
+                        if (state.percent >= 0) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = state.percent / 100f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        Text(
+                            stringResource(
+                                R.string.update_progress_size,
+                                SettingsViewModel.formatBytes(state.bytes),
+                                if (state.total > 0) SettingsViewModel.formatBytes(state.total) else "—",
+                            ),
+                            color = Ov.faint,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                UpdateDownloadState.Verifying -> {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.update_verifying),
+                        stringResource(R.string.update_verifying_desc),
+                        stringResource(R.string.update_verifying),
+                        busy = true,
+                    ) { }
+                }
+                is UpdateDownloadState.Ready -> {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.update_ready),
+                        stringResource(R.string.update_ready_desc),
+                        stringResource(if (vm.canInstallPackages()) R.string.update_install else R.string.update_allow_install),
+                    ) {
+                        if (vm.canInstallPackages()) vm.installDownloaded() else vm.openInstallPermissionSettings()
+                    }
+                }
+                is UpdateDownloadState.Failed -> {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.update_download_failed),
+                        state.reason,
+                        stringResource(R.string.retry),
+                    ) {
+                        vm.resetUpdateDownload()
+                        (update as? UpdateResult.Available)?.let(vm::downloadUpdate)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Space.xxl))
+    }
+}

@@ -27,6 +27,11 @@ class SecurityFixesTest {
     }
 
     @Test
+    fun connectionTimeoutDefaultsToBuiltInThirtySeconds() {
+        assertEquals(30, Prefs().connectTimeoutSec)
+    }
+
+    @Test
     fun effectiveDnsHonorsDnsLeakProtectionToggle() {
         val enabled = Prefs(dnsMode = DNS_OFF, threatProtection = false, dnsLeakProtection = true)
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), enabled.effectiveDns())

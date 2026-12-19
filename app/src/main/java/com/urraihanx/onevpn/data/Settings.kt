@@ -58,7 +58,8 @@ const val MTU_AUTO = 0
 const val MTU_MIN = 1280
 const val MTU_MAX = 1500
 
-val CONNECT_TIMEOUT_CHOICES = listOf(15, 25, 40)
+const val CONNECT_TIMEOUT_BUILTIN_SEC = 30
+val CONNECT_TIMEOUT_CHOICES = listOf(15, 25, 30, 40)
 
 /** Fallback resolvers used by DNS leak protection when nothing else is configured. */
 private val LEAK_PROTECTION_DNS = listOf("1.1.1.1", "1.0.0.1")
@@ -80,7 +81,7 @@ data class Prefs(
     val autoConnectOnBoot: Boolean = false,
     val autoConnectUntrustedWifi: Boolean = false,
     val trustedSsids: Set<String> = emptySet(),
-    val connectTimeoutSec: Int = 25,
+    val connectTimeoutSec: Int = CONNECT_TIMEOUT_BUILTIN_SEC,
     val serverSelection: ServerSelection = ServerSelection.FASTEST,
 
     // Security and privacy
@@ -204,7 +205,7 @@ class Settings(context: Context) {
         autoConnectOnBoot = sp.getBoolean("ac_boot", false),
         autoConnectUntrustedWifi = sp.getBoolean("ac_wifi", false),
         trustedSsids = sp.getStringSet("trusted_ssids", emptySet())?.toSet() ?: emptySet(),
-        connectTimeoutSec = sp.getInt("connect_timeout", 25).takeIf { it in CONNECT_TIMEOUT_CHOICES } ?: 25,
+        connectTimeoutSec = CONNECT_TIMEOUT_BUILTIN_SEC,
         serverSelection = enumOf(sp.getString("server_selection", null), ServerSelection.FASTEST),
 
         killSwitch = sp.getBoolean("kill_switch", true),

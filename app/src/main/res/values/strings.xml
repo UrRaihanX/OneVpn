@@ -455,4 +455,20 @@
     <string name="update_download_failed">Download or verification failed</string>
     <string name="update_release_only">Open release page</string>
     <string name="update_checksum_missing">This release has no SHA-256 checksum, so in-app installation is disabled.</string>
+
+    <!-- Compact Settings hub -->
+    <string name="set_vpn_protocol">VPN Protocol</string>
+    <string name="set_proto_automatic">Automatic</string>
+    <string name="set_auto_connect">Auto Connect</string>
+    <string name="set_security">Security</string>
+    <string name="set_kill_switch">Kill Switch</string>
+    <string name="set_always_on_vpn">Always-on VPN</string>
+    <string name="set_dns">DNS</string>
+    <string name="set_allow_local_network">Allow Local Network</string>
+    <string name="set_personalize">Personalize</string>
+    <string name="set_import_sub">.ovpn · .conf</string>
+    <string name="set_import_btn">Import</string>
+    <string name="set_tools">Tools</string>
+    <string name="set_logs_viewer">Logs Viewer</string>
+    <string name="set_check_updates">Check for Updates</string>
 </resources>
