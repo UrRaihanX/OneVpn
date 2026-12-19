@@ -43,7 +43,7 @@ class OneVpnApp : Application() {
         repository = ServerRepository(this, http)
         picker = ServerPicker(repository, settings)
         controller = VpnController(this, repository, settings, history, appScope, picker)
-        updates = UpdateManager(http, settings)
+        updates = UpdateManager(this, http, settings)
         networkWatcher = NetworkWatcher(this, settings, controller)
         networkWatcher.start()
 
