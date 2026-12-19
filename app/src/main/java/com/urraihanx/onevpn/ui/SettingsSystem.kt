@@ -68,6 +68,7 @@ import com.urraihanx.onevpn.system.DeviceState
 import com.urraihanx.onevpn.system.LogExport
 import com.urraihanx.onevpn.system.UpdateManager
 import com.urraihanx.onevpn.system.UpdateResult
+import com.urraihanx.onevpn.system.UpdateDownloadState
 
 @Composable
 fun themeLabel(t: ThemeMode): String = stringResource(
@@ -238,6 +239,7 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
     val cacheBytes by vm.cacheBytes.collectAsState()
     val history by vm.history.collectAsState()
     val update by vm.update.collectAsState()
+    val updateDownload by vm.updateDownload.collectAsState()
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var cacheDone by remember { mutableStateOf(false) }
@@ -316,6 +318,64 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
                 busy = update is UpdateResult.Checking,
                 done = checkDone,
             ) { vm.checkForUpdates() }
+            when (val state = updateDownload) {
+                UpdateDownloadState.Idle -> {
+                    if (update is UpdateResult.Available) {
+                        RowDivider()
+                        ActionRow(
+                            stringResource(R.string.update_download),
+                            stringResource(R.string.update_download_desc),
+                            stringResource(R.string.update_download),
+                        ) { vm.downloadUpdate(update as UpdateResult.Available) }
+                    }
+                }
+                is UpdateDownloadState.Downloading -> {
+                    RowDivider()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.md)) {
+                        Text(
+                            if (state.percent >= 0) stringResource(R.string.update_progress_percent, state.percent)
+                            else stringResource(R.string.update_progress_unknown),
+                            color = Ov.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(Space.sm))
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { if (state.percent >= 0) state.percent / 100f else 0f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            stringResource(R.string.update_progress_size, SettingsViewModel.formatBytes(state.bytes), if (state.total > 0) SettingsViewModel.formatBytes(state.total) else "—"),
+                            color = Ov.faint,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                UpdateDownloadState.Verifying -> {
+                    RowDivider()
+                    ActionRow(stringResource(R.string.update_verifying), stringResource(R.string.update_verifying_desc), stringResource(R.string.update_verifying), busy = true) { }
+                }
+                is UpdateDownloadState.Ready -> {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.update_ready),
+                        stringResource(R.string.update_ready_desc),
+                        stringResource(if (vm.canInstallPackages()) R.string.update_install else R.string.update_allow_install),
+                    ) {
+                        if (vm.canInstallPackages()) vm.installDownloaded() else vm.openInstallPermissionSettings()
+                    }
+                }
+                is UpdateDownloadState.Failed -> {
+                    RowDivider()
+                    ActionRow(
+                        stringResource(R.string.update_download_failed),
+                        state.reason,
+                        stringResource(R.string.retry),
+                    ) {
+                        vm.resetUpdateDownload()
+                        (update as? UpdateResult.Available)?.let(vm::downloadUpdate)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(Space.xxl))
     }
