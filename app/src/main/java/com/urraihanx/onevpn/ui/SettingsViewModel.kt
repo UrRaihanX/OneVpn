@@ -27,6 +27,7 @@ import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.system.DeviceState
 import com.urraihanx.onevpn.system.Language
 import com.urraihanx.onevpn.system.UpdateResult
+import com.urraihanx.onevpn.system.UpdateDownloadState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -69,6 +70,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val prefs: StateFlow<Prefs> = settings.prefs
     val update: StateFlow<UpdateResult> = oneVpn.updates.result
+    val updateDownload: StateFlow<UpdateDownloadState> = oneVpn.updates.download
 
     /** Finished sessions, for the usage totals on the Data & Storage page. */
     val history: StateFlow<List<SessionRecord>> = oneVpn.history.sessions
@@ -330,6 +332,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissUpdate() = oneVpn.updates.dismiss()
+
+    fun downloadUpdate(update: UpdateResult.Available) {
+        viewModelScope.launch { oneVpn.updates.download(update) }
+    }
+
+    fun installDownloaded(): Boolean = oneVpn.updates.installDownloaded()
+    fun canInstallPackages(): Boolean = oneVpn.updates.canInstallPackages()
+    fun openInstallPermissionSettings() = oneVpn.updates.openInstallPermissionSettings()
+    fun resetUpdateDownload() = oneVpn.updates.resetDownload()
 
     // ---- 6. about and troubleshooting --------------------------------------
 
