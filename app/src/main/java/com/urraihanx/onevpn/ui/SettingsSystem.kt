@@ -339,10 +339,14 @@ fun DataPage(prefs: Prefs, vm: SettingsViewModel, onImport: () -> Unit, onCacheC
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(Space.sm))
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { if (state.percent >= 0) state.percent / 100f else 0f },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        if (state.percent >= 0) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = state.percent / 100f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                         Text(
                             stringResource(R.string.update_progress_size, SettingsViewModel.formatBytes(state.bytes), if (state.total > 0) SettingsViewModel.formatBytes(state.total) else "—"),
                             color = Ov.faint,
