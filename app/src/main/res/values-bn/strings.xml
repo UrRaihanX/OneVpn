@@ -97,6 +97,7 @@
     <string name="block_ipv6">IPv6 ব্লক</string>
     <string name="block_ipv6_desc">শুধু IPv4 টানেল এড়িয়ে IPv6 ট্রাফিক বেরিয়ে যাওয়া আটকান।</string>
     <string name="leak_hint">Android সেটিংসে Private DNS দেওয়া থাকলে সিস্টেম সেটিই ব্যবহার করতে পারে। পূর্ণ DNS সুরক্ষার জন্য এটি Off বা Automatic রাখুন।</string>
+    <string name="built_in_protection_hint">DNS লিক সুরক্ষা, IPv6 লিক ব্লক এবং অটো-রিকানেক্ট ডিফল্টভাবে চালু থাকে। সংযোগ ব্যর্থ হলে সার্ভার ফেইলওভার অন্য উপযুক্ত সার্ভার চেষ্টা করে।</string>
     <string name="group_app_lock">অ্যাপ লক</string>
     <string name="app_lock">অ্যাপ লক করুন</string>
     <string name="app_lock_desc">OneVPN খুললে PIN চাইবে।</string>
