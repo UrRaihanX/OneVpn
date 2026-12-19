@@ -361,11 +361,11 @@ private fun Hub(
         "protocol" -> ChoiceDialog(
             title = stringResource(R.string.set_vpn_protocol),
             options = listOf(
-                Triple(ProtocolOption.AUTOMATIC, stringResource(R.string.set_proto_automatic), stringResource(R.string.proto_auto_desc)),
-                Triple(ProtocolOption.WIREGUARD, stringResource(R.string.proto_wireguard), stringResource(R.string.proto_wireguard_desc)),
-                Triple(ProtocolOption.OPENVPN_UDP, stringResource(R.string.proto_ovpn_udp), stringResource(R.string.proto_ovpn_udp_desc)),
-                Triple(ProtocolOption.OPENVPN_TCP, stringResource(R.string.proto_ovpn_tcp), stringResource(R.string.proto_ovpn_tcp_desc)),
-                Triple(ProtocolOption.OPENVPN_ANY, stringResource(R.string.proto_ovpn_any), stringResource(R.string.proto_ovpn_any_desc)),
+                Triple(ProtocolOption.AUTOMATIC, stringResource(R.string.set_proto_automatic), null),
+                Triple(ProtocolOption.WIREGUARD, stringResource(R.string.proto_wireguard), null),
+                Triple(ProtocolOption.OPENVPN_UDP, stringResource(R.string.proto_ovpn_udp), null),
+                Triple(ProtocolOption.OPENVPN_TCP, stringResource(R.string.proto_ovpn_tcp), null),
+                Triple(ProtocolOption.OPENVPN_ANY, stringResource(R.string.proto_ovpn_any), null),
             ),
             selected = currentProtocolOption(prefs),
             onSelect = { opt ->

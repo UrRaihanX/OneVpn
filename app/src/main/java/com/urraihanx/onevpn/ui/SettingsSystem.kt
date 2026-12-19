@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -602,7 +604,6 @@ fun LogsPage(onBack: () -> Unit) {
     val version by AppLog.version.collectAsState()
     val lines = remember(version) { AppLog.snapshot() }
     val listState = rememberLazyListState()
-    var follow by rememberSaveable { mutableStateOf(true) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -612,8 +613,8 @@ fun LogsPage(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(lines.size, follow) {
-        if (follow && lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -622,46 +623,49 @@ fun LogsPage(onBack: () -> Unit) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = {
-                LogExport.copy(ctx)
-                android.widget.Toast.makeText(ctx, R.string.msg_log_copied, android.widget.Toast.LENGTH_SHORT).show()
-            }) { Text(stringResource(R.string.logs_copy), color = Ov.text) }
-            OutlinedButton(onClick = { AppLock.expectReturn(); save.launch(LogExport.fileName()) }) {
-                Text(stringResource(R.string.logs_save), color = Ov.text)
-            }
-            OutlinedButton(onClick = { AppLock.expectReturn(); ctx.startActivity(LogExport.shareIntent(ctx)) }) {
-                Text(stringResource(R.string.logs_share), color = Ov.text)
-            }
-            OutlinedButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.clear), color = Ov.alert) }
-        }
-        Row(
-            Modifier.fillMaxWidth().clickable { follow = !follow }.padding(horizontal = Space.xl, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.logs_follow), color = Ov.dim, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            androidx.compose.material3.Switch(checked = follow, onCheckedChange = { follow = it })
+            OutlinedButton(
+                onClick = {
+                    LogExport.copy(ctx)
+                    android.widget.Toast.makeText(ctx, R.string.msg_log_copied, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                border = BorderStroke(1.dp, Ov.line),
+            ) { Text(stringResource(R.string.logs_copy), color = Ov.text) }
+            OutlinedButton(
+                onClick = { AppLock.expectReturn(); save.launch(LogExport.fileName()) },
+                border = BorderStroke(1.dp, Ov.line),
+            ) { Text(stringResource(R.string.logs_save), color = Ov.text) }
+            OutlinedButton(
+                onClick = { AppLock.expectReturn(); ctx.startActivity(LogExport.shareIntent(ctx)) },
+                border = BorderStroke(1.dp, Ov.line),
+            ) { Text(stringResource(R.string.logs_share), color = Ov.text) }
+            OutlinedButton(
+                onClick = { confirmClear = true },
+                border = BorderStroke(1.dp, Ov.line),
+            ) { Text(stringResource(R.string.clear), color = Ov.alert) }
         }
         if (lines.isEmpty()) {
             Hint(stringResource(R.string.logs_empty))
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize().padding(horizontal = Space.md),
-            ) {
-                items(lines.size) { i ->
-                    val line = lines[i]
-                    Text(
-                        line,
-                        color = when {
-                            " E/" in line -> Ov.alert
-                            " D/" in line || " V/" in line -> Ov.faint
-                            else -> Ov.dim
-                        },
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(vertical = 1.dp),
-                    )
+            Panel(Modifier.weight(1f).padding(top = Space.xs, bottom = Space.lg)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Space.md, vertical = Space.sm),
+                ) {
+                    items(lines.size) { i ->
+                        val line = lines[i]
+                        Text(
+                            line,
+                            color = when {
+                                " E/" in line -> Ov.alert
+                                " D/" in line || " V/" in line -> Ov.faint
+                                else -> Ov.dim
+                            },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(vertical = 1.dp),
+                        )
+                    }
                 }
             }
         }
@@ -723,16 +727,15 @@ fun AppearancePage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                 }
             }
             RowDivider()
-            SwitchRow(stringResource(R.string.animations), stringResource(R.string.animations_desc), prefs.animations, onChange = vm::setAnimations)
+            SwitchRow(stringResource(R.string.animations), null, prefs.animations, onChange = vm::setAnimations)
         }
-        Hint(stringResource(R.string.animations_system_hint))
         Spacer(Modifier.height(Space.xxl))
     }
 
     if (dialog == "theme") {
         ChoiceDialog(
             title = stringResource(R.string.theme_title),
-            options = ThemeMode.entries.map { Triple(it, themeLabel(it), stringResource(themeDesc(it))) },
+            options = ThemeMode.entries.map { Triple(it, themeLabel(it), null) },
             selected = prefs.theme,
             onSelect = vm::setTheme,
             onDismiss = { dialog = null },
@@ -744,30 +747,63 @@ fun AppearancePage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val update by vm.update.collectAsState()
     val download by vm.updateDownload.collectAsState()
+    val checking = update is UpdateResult.Checking
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         PageHeader(stringResource(R.string.set_check_updates), onBack)
 
         Panel(Modifier.padding(top = Space.sm)) {
-            Row(Modifier.padding(Space.lg), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(Icons.Filled.Security, size = 46)
-                Spacer(Modifier.size(Space.md))
-                Column {
-                    Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                        color = Ov.accent,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            Column(Modifier.padding(Space.lg)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Filled.Security, size = 48)
+                    Spacer(Modifier.size(Space.md))
+                    Column {
+                        Text(stringResource(R.string.app_name), color = Ov.text, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                            color = Ov.accent,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(Space.md))
+                Text(
+                    updateStatus(update, prefs.lastUpdateCheckMillis),
+                    color = Ov.dim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(Space.lg))
+                Button(
+                    onClick = {
+                        val available = update as? UpdateResult.Available
+                        if (available != null && download == UpdateDownloadState.Idle) {
+                            vm.downloadUpdate(available)
+                        } else {
+                            vm.checkForUpdates()
+                        }
+                    },
+                    enabled = !checking,
+                    shape = OvShape.md,
+                    colors = ButtonDefaults.buttonColors(containerColor = Ov.accent, contentColor = Ov.onAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    if (checking) {
+                        CircularProgressIndicator(
+                            color = Ov.onAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Text(
+                            stringResource(
+                                if (update is UpdateResult.Available && download == UpdateDownloadState.Idle) R.string.update_download
+                                else R.string.check_now,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
-            RowDivider()
-            ActionRow(
-                stringResource(R.string.set_check_updates),
-                updateStatus(update, prefs.lastUpdateCheckMillis),
-                stringResource(R.string.check_now),
-                busy = update is UpdateResult.Checking,
-            ) { vm.checkForUpdates() }
 
             when (val state = download) {
                 UpdateDownloadState.Idle -> Unit

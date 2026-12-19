@@ -250,7 +250,7 @@ fun PremiumSwitch(checked: Boolean, enabled: Boolean = true) {
 @Composable
 fun SwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
@@ -270,7 +270,9 @@ fun SwitchRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, color = if (enabled) Ov.text else Ov.faint, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
+            if (!subtitle.isNullOrEmpty()) {
+                Text(subtitle, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
+            }
         }
         Spacer(Modifier.size(Space.md))
         PremiumSwitch(checked, enabled)
