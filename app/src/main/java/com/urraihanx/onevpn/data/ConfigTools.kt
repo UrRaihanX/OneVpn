@@ -76,23 +76,21 @@ object ConfigTools {
                 kept.add(line)
                 continue
             }
-            if (!inInlineBlock && dangerousDirective.containsMatchIn(line)) continue
+            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || Regex("^\\\\s*cipher\\\\s+bf-cbc\\\\b", RegexOption.IGNORE_CASE).containsMatchIn(line))) continue
             kept.add(line)
         }
         var cfg = kept.joinToString("\n").trim()
         require(extractRemote(cfg) != null) { "Invalid .ovpn: missing valid remote host/port." }
 
-        val lower = cfg.lowercase()
-        if (!lower.contains("data-ciphers")) {
-            val legacy = Regex("^cipher\\s+bf-cbc\\b", RegexOption.MULTILINE).containsMatchIn(lower)
-            val ciphers = if (legacy) {
-                "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC:BF-CBC"
-            } else {
-                "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC"
+        val safeCiphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC"
+        cfg = cfg.lineSequence()
+            .filterNot { line ->
+                val key = line.trim().substringBefore(' ').lowercase()
+                key == "data-ciphers" || key == "data-ciphers-fallback"
             }
-            val fallback = if (legacy) "BF-CBC" else "AES-128-CBC"
-            cfg = "$cfg\ndata-ciphers $ciphers\ndata-ciphers-fallback $fallback\n"
-        }
+            .joinToString("\\n")
+            .trimEnd()
+        cfg += "\\ndata-ciphers $safeCiphers\\ndata-ciphers-fallback AES-256-GCM\\n"
         return cfg
     }
 
@@ -202,8 +200,14 @@ object ConfigTools {
      * The directives are parsed by the engine's own config parser.
      */
     fun applyOpenVpnOptions(conf: String, proxy: ProxyConfig?, connectTimeoutSec: Int): String {
+        val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\\n]"), ""), password = proxy.password.replace(Regex("[\\r\\n]"), ""))
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
             extractProtocol(conf, "UDP") == "TCP"
+        val safeProxy = proxy?.copy(
+            host = proxy.host.replace(Regex("[\\\\r\\\\n]"), "").trim(),
+            user = proxy.user.replace(Regex("[\\\\r\\\\n]"), ""),
+            password = proxy.password.replace(Regex("[\\\\r\\\\n]"), ""),
+        )
         val out = ArrayList<String>()
         var skipBlock: String? = null
         for (line in conf.replace("\r\n", "\n").split('\n')) {
