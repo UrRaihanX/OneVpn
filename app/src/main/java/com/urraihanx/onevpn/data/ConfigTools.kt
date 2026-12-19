@@ -204,9 +204,9 @@ object ConfigTools {
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
             extractProtocol(conf, "UDP") == "TCP"
         val safeProxy = proxy?.copy(
-            host = proxy.host.replace(Regex("[\\\\r\\\\n]"), "").trim(),
-            user = proxy.user.replace(Regex("[\\\\r\\\\n]"), ""),
-            password = proxy.password.replace(Regex("[\\\\r\\\\n]"), ""),
+            host = proxy.host.replace(Regex("[\\\\r\\n]"), "").trim(),
+            user = proxy.user.replace(Regex("[\\\\r\\n]"), ""),
+            password = proxy.password.replace(Regex("[\\\\r\\n]"), ""),
         )
         val out = ArrayList<String>()
         var skipBlock: String? = null
