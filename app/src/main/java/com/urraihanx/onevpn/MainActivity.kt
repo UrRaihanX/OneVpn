@@ -52,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as OneVpnApp
-        AppLock.init(app.settings.current.appLockEnabled)
+        AppLock.init(app, app.settings.current.appLockEnabled)
         // Cold start only; a language change recreates the Activity with a saved state and must not reconnect.
         if (savedInstanceState == null) viewModel.onAppLaunched()
         setContent {
@@ -103,6 +103,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if ((application as OneVpnApp).settings.current.appLockEnabled) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         AppLock.onActivityResumed()
     }
 
