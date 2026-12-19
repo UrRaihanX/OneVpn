@@ -84,9 +84,9 @@ data class Prefs(
     val serverSelection: ServerSelection = ServerSelection.FASTEST,
 
     // Security and privacy
-    val killSwitch: Boolean = false,
+    val killSwitch: Boolean = true,
     val threatProtection: Boolean = false,
-    val dnsLeakProtection: Boolean = false,
+    val dnsLeakProtection: Boolean = true,
     val blockIpv6: Boolean = true,
     val appLockEnabled: Boolean = false,
     val appLockBiometric: Boolean = false,
@@ -145,8 +145,7 @@ data class Prefs(
         val custom = dnsServers()
         if (custom.isNotEmpty()) return custom
         if (threatProtection) return ConfigTools.dnsPresets.getValue("adguard")
-        if (dnsLeakProtection) return LEAK_PROTECTION_DNS
-        return emptyList()
+        return LEAK_PROTECTION_DNS
     }
 
     /** True when Threat protection is on but Custom DNS is overriding it. */
@@ -193,7 +192,7 @@ class Settings(context: Context) {
 
     private fun load(): Prefs = Prefs(
         selectedId = sp.getString("selected_id", null),
-        autoReconnect = sp.getBoolean("auto_reconnect", true),
+        autoReconnect = true,
         favorites = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet(),
         lastSyncMillis = sp.getLong("last_sync", 0L),
         // Installs that predate the intro already have these keys, so they never see it.
@@ -210,8 +209,8 @@ class Settings(context: Context) {
 
         killSwitch = sp.getBoolean("kill_switch", false),
         threatProtection = sp.getBoolean("threat_protection", false),
-        dnsLeakProtection = sp.getBoolean("dns_leak", false),
-        blockIpv6 = sp.getBoolean("block_ipv6", true),
+        dnsLeakProtection = true,
+        blockIpv6 = true,
         appLockEnabled = sp.getBoolean("app_lock", false),
         appLockBiometric = sp.getBoolean("app_lock_bio", false),
         pinHash = sp.getString("pin_hash", "") ?: "",
@@ -228,12 +227,12 @@ class Settings(context: Context) {
         proxyType = enumOf(sp.getString("proxy_type", null), ProxyType.NONE),
         proxyHost = sp.getString("proxy_host", "") ?: "",
         proxyPort = sp.getInt("proxy_port", 0),
-        proxyUser = sp.getString("proxy_user", "") ?: "",
-        proxyPass = sp.getString("proxy_pass", "") ?: "",
+        proxyUser = SecureStore.decrypt(sp.getString("proxy_user", "") ?: ""),
+        proxyPass = SecureStore.decrypt(sp.getString("proxy_pass", "") ?: ""),
 
         liveSpeedNotification = sp.getBoolean("live_speed", true),
         statusAlerts = sp.getBoolean("status_alerts", true),
-        autoRefreshServers = sp.getBoolean("auto_refresh", true),
+        autoRefreshServers = true,
 
         theme = enumOf(sp.getString("theme", null), ThemeMode.SYSTEM),
         accent = sp.getString("accent", "cyan") ?: "cyan",
@@ -284,8 +283,8 @@ class Settings(context: Context) {
             .putString("proxy_type", p.proxyType.name)
             .putString("proxy_host", p.proxyHost)
             .putInt("proxy_port", p.proxyPort)
-            .putString("proxy_user", p.proxyUser)
-            .putString("proxy_pass", p.proxyPass)
+            .putString("proxy_user", SecureStore.encrypt(p.proxyUser))
+            .putString("proxy_pass", SecureStore.encrypt(p.proxyPass))
 
             .putBoolean("live_speed", p.liveSpeedNotification)
             .putBoolean("status_alerts", p.statusAlerts)
