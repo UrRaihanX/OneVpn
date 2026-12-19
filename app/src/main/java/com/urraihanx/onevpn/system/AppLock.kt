@@ -30,13 +30,22 @@ object AppLock {
     private var stoppedWhileExpecting = false
 
     private var failures = 0
-    private var blockedUntil = 0L
+    private var blockedUntilEpochMs = 0L
+    private var lockPrefs: android.content.SharedPreferences? = null
 
     /** Call once from the first Activity start of a process. */
-    fun init(enabled: Boolean) {
+    fun init(context: Context, enabled: Boolean) {
         if (initialised) return
         initialised = true
+        lockPrefs = context.applicationContext.getSharedPreferences("onevpn_lockout", Context.MODE_PRIVATE)
+        failures = lockPrefs?.getInt("failures", 0) ?: 0
+        blockedUntilEpochMs = lockPrefs?.getLong("blocked_until_epoch_ms", 0L) ?: 0L
         _locked.value = enabled
+    }
+
+    private fun persistLockout() {
+        lockPrefs?.edit()?.putInt("failures", failures)
+            ?.putLong("blocked_until_epoch_ms", blockedUntilEpochMs)?.apply()
     }
 
     fun expectReturn() {
@@ -68,12 +77,14 @@ object AppLock {
 
     fun unlock() {
         failures = 0
+        blockedUntilEpochMs = 0L
+        persistLockout()
         _locked.value = false
     }
 
     /** Seconds left in the current lockout, or 0. */
     fun lockoutSeconds(): Int {
-        val left = blockedUntil - SystemClock.elapsedRealtime()
+        val left = blockedUntilEpochMs - System.currentTimeMillis()
         return if (left > 0) ((left + 999) / 1000).toInt() else 0
     }
 
@@ -87,9 +98,10 @@ object AppLock {
         failures++
         if (failures >= 5) {
             val step = failures - 4
-            blockedUntil = SystemClock.elapsedRealtime() + (30_000L * step).coerceAtMost(300_000L)
+            blockedUntilEpochMs = System.currentTimeMillis() + (30_000L * step).coerceAtMost(300_000L)
             AppLog.i("AppLock", "Too many wrong PINs, locked out")
         }
+        persistLockout()
         return false
     }
 
