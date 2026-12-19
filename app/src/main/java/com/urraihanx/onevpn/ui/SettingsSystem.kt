@@ -428,14 +428,14 @@ private fun updateStatus(r: UpdateResult, lastMillis: Long): String = when (r) {
 
 /** Shown from anywhere when a newer release was found. */
 @Composable
-fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit) {
+fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownload: () -> Unit) {
     val ctx = LocalContext.current
     ConfirmDialog(
         title = stringResource(R.string.update_dialog_title, update.version),
         message = stringResource(R.string.update_dialog_body, BuildConfig.VERSION_NAME) +
             if (update.notes.isNotBlank()) "\n\n" + update.notes else "",
         confirmLabel = stringResource(R.string.update_download),
-        onConfirm = { ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))) },
+        onConfirm = onDownload,
         onDismiss = onDismiss,
     )
 }
