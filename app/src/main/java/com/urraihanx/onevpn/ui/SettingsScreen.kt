@@ -319,13 +319,6 @@ private fun ConnectionPage(prefs: Prefs, vm: SettingsViewModel, onPage: (Setting
 
         SectionLabel(stringResource(R.string.group_reliability))
         Panel {
-            SwitchRow(
-                stringResource(R.string.auto_reconnect),
-                stringResource(R.string.auto_reconnect_desc),
-                prefs.autoReconnect,
-                onChange = vm::setAutoReconnect,
-            )
-            RowDivider()
             ActionRow(
                 stringResource(R.string.battery_title),
                 stringResource(if (device.batteryUnrestricted) R.string.battery_unrestricted else R.string.battery_optimized),
@@ -524,21 +517,9 @@ private fun SecurityPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsP
         Panel {
             NavRow(Icons.Filled.Dns, stringResource(R.string.dns_title), dnsSummary(prefs)) { onPage(SettingsPage.DNS) }
             RowDivider()
-            SwitchRow(
-                stringResource(R.string.dns_leak),
-                stringResource(R.string.dns_leak_desc),
-                prefs.dnsLeakProtection,
-                onChange = vm::setDnsLeakProtection,
-            )
-            RowDivider()
-            SwitchRow(
-                stringResource(R.string.block_ipv6),
-                stringResource(R.string.block_ipv6_desc),
-                prefs.blockIpv6,
-                onChange = vm::setBlockIpv6,
-            )
         }
         Hint(stringResource(R.string.leak_hint))
+        Hint(stringResource(R.string.built_in_protection_hint))
 
         SectionLabel(stringResource(R.string.group_app_lock))
         Panel {
