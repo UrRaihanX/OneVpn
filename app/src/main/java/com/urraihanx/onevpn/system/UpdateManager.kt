@@ -176,12 +176,26 @@ class UpdateManager(
                 val tag = root["tag_name"]?.jsonPrimitive?.content ?: return UpdateResult.Failed("No tag in response")
                 if (!isNewer(tag, BuildConfig.VERSION_NAME)) return UpdateResult.UpToDate
                 val page = root["html_url"]?.jsonPrimitive?.content ?: RELEASES_PAGE
-                val apk = root["assets"]?.jsonArray
-                    ?.map { it as JsonObject }
-                    ?.firstOrNull { it["name"]?.jsonPrimitive?.content?.endsWith(".apk", ignoreCase = true) == true }
-                    ?.get("browser_download_url")?.jsonPrimitive?.content
+                val assets = root["assets"]?.jsonArray?.map { it as JsonObject }.orEmpty()
+                val apk = assets.firstOrNull {
+                    it["name"]?.jsonPrimitive?.content?.endsWith(".apk", ignoreCase = true) == true
+                }?.get("browser_download_url")?.jsonPrimitive?.content
                 val notes = root["body"]?.let { (it as? JsonPrimitive)?.content }.orEmpty().take(1500)
-                val checksum = Regex("(?i)SHA256\\s*[:=]\\s*([a-f0-9]{64})").find(notes)?.groupValues?.get(1)
+                val noteChecksum = Regex("(?i)SHA256\\s*[:=]\\s*([a-f0-9]{64})").find(notes)?.groupValues?.get(1)
+                val checksumUrl = assets.firstOrNull {
+                    val name = it["name"]?.jsonPrimitive?.content.orEmpty().lowercase()
+                    name.endsWith(".sha256") || name.endsWith(".sha256sum")
+                }?.get("browser_download_url")?.jsonPrimitive?.content
+                val assetChecksum = checksumUrl?.let { url ->
+                    runCatching {
+                        client.newCall(Request.Builder().url(url).header("User-Agent", "OneVPN").build())
+                            .execute().use { response ->
+                                if (response.isSuccessful) Regex("(?i)\\b[a-f0-9]{64}\\b")
+                                    .find(response.body?.string().orEmpty())?.value else null
+                            }
+                    }.getOrNull()
+                }
+                val checksum = noteChecksum ?: assetChecksum
                 UpdateResult.Available(
                     version = tag.removePrefix("v").removePrefix("V"),
                     notes = notes,
