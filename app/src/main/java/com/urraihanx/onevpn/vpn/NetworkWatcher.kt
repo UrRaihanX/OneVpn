@@ -116,10 +116,10 @@ class NetworkWatcher(
         if (!p.autoConnectUntrustedWifi) return
         val ssid = readSsid(caps)
         if (ssid != null && ssid in p.trustedSsids) {
-            AppLog.i(TAG, "Wi-Fi \"$ssid\" is trusted, not connecting")
+            AppLog.i(TAG, "Trusted Wi-Fi detected, not connecting")
             return
         }
-        AppLog.i(TAG, "Wi-Fi ${ssid?.let { "\"$it\"" } ?: "(name hidden)"} is not trusted, connecting")
+        AppLog.i(TAG, "Untrusted Wi-Fi detected, connecting")
         controller.connectPreferred(reason = "untrusted Wi-Fi", allowPrompt = false)
     }
 

@@ -1,7 +1,15 @@
 package com.urraihanx.onevpn.system
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -29,14 +37,33 @@ object AppLock {
     private var expecting = false
     private var stoppedWhileExpecting = false
 
+    private const val BIOMETRIC_KEY_ALIAS = "onevpn_biometric_lock_v1"
+    private const val MAX_LOCKOUT_MS = 300_000L
+
     private var failures = 0
-    private var blockedUntil = 0L
+    private var blockedUntilElapsedMs = 0L
+    private var blockedUntilEpochMs = 0L
+    private var lockPrefs: android.content.SharedPreferences? = null
 
     /** Call once from the first Activity start of a process. */
-    fun init(enabled: Boolean) {
+    fun init(context: Context, enabled: Boolean) {
         if (initialised) return
         initialised = true
+        lockPrefs = context.applicationContext.getSharedPreferences("onevpn_lockout", Context.MODE_PRIVATE)
+        failures = lockPrefs?.getInt("failures", 0) ?: 0
+        blockedUntilEpochMs = lockPrefs?.getLong("blocked_until_epoch_ms", 0L) ?: 0L
+        val savedDuration = lockPrefs?.getLong("blocked_duration_ms", MAX_LOCKOUT_MS) ?: MAX_LOCKOUT_MS
+        val remaining = (blockedUntilEpochMs - System.currentTimeMillis()).coerceIn(0L, savedDuration.coerceAtMost(MAX_LOCKOUT_MS))
+        blockedUntilElapsedMs = if (remaining > 0L) SystemClock.elapsedRealtime() + remaining else 0L
         _locked.value = enabled
+    }
+
+    private fun persistLockout(durationMs: Long = 0L) {
+        lockPrefs?.edit()
+            ?.putInt("failures", failures)
+            ?.putLong("blocked_until_epoch_ms", blockedUntilEpochMs)
+            ?.putLong("blocked_duration_ms", durationMs)
+            ?.apply()
     }
 
     fun expectReturn() {
@@ -68,12 +95,15 @@ object AppLock {
 
     fun unlock() {
         failures = 0
+        blockedUntilElapsedMs = 0L
+        blockedUntilEpochMs = 0L
+        persistLockout(0L)
         _locked.value = false
     }
 
-    /** Seconds left in the current lockout, or 0. */
+    /** Seconds left in the current lockout, or 0. Uses monotonic clock to prevent wall-clock bypass. */
     fun lockoutSeconds(): Int {
-        val left = blockedUntil - SystemClock.elapsedRealtime()
+        val left = blockedUntilElapsedMs - SystemClock.elapsedRealtime()
         return if (left > 0) ((left + 999) / 1000).toInt() else 0
     }
 
@@ -85,11 +115,15 @@ object AppLock {
             return true
         }
         failures++
+        var duration = 0L
         if (failures >= 5) {
             val step = failures - 4
-            blockedUntil = SystemClock.elapsedRealtime() + (30_000L * step).coerceAtMost(300_000L)
+            duration = (30_000L * step).coerceAtMost(MAX_LOCKOUT_MS)
+            blockedUntilElapsedMs = SystemClock.elapsedRealtime() + duration
+            blockedUntilEpochMs = System.currentTimeMillis() + duration
             AppLog.i("AppLock", "Too many wrong PINs, locked out")
         }
+        persistLockout(duration)
         return false
     }
 
@@ -105,11 +139,18 @@ object AppLock {
     /** Shows the system fingerprint dialog. [onSuccess] runs only on a real match. */
     fun promptBiometric(activity: FragmentActivity, onSuccess: () -> Unit) {
         val executor = ContextCompat.getMainExecutor(activity)
+        val crypto = buildBiometricCryptoObject()
         val prompt = BiometricPrompt(
             activity,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    if (crypto != null) {
+                        val cipher = result.cryptoObject?.cipher ?: return
+                        runCatching { cipher.doFinal(byteArrayOf(1)) }.onFailure { return }
+                    }
+                    onSuccess()
+                }
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
@@ -119,6 +160,49 @@ object AppLock {
             .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
             .build()
         expectReturn()
-        prompt.authenticate(info)
+        if (crypto != null) {
+            prompt.authenticate(info, crypto)
+        } else {
+            prompt.authenticate(info)
+        }
+    }
+
+    private fun buildBiometricCryptoObject(): BiometricPrompt.CryptoObject? = try {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, biometricKey(recreate = false))
+        BiometricPrompt.CryptoObject(cipher)
+    } catch (e: KeyPermanentlyInvalidatedException) {
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, biometricKey(recreate = true))
+            BiometricPrompt.CryptoObject(cipher)
+        } catch (ex: Exception) {
+            AppLog.e("AppLock", "Biometric crypto fallback", ex)
+            null
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun biometricKey(recreate: Boolean): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (recreate && store.containsAlias(BIOMETRIC_KEY_ALIAS)) {
+            store.deleteEntry(BIOMETRIC_KEY_ALIAS)
+        }
+        (store.getKey(BIOMETRIC_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val builder = KeyGenParameterSpec.Builder(
+            BIOMETRIC_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(true)
+        if (Build.VERSION.SDK_INT >= 30) {
+            builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        }
+        gen.init(builder.build())
+        return gen.generateKey()
     }
 }

@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.activity.result.ActivityResult
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +34,8 @@ import com.urraihanx.onevpn.system.Feedback
 import com.urraihanx.onevpn.system.UpdateResult
 import com.urraihanx.onevpn.ui.LocalHaptic
 import com.urraihanx.onevpn.ui.LockScreen
+import com.urraihanx.onevpn.ui.Onboarding
+import com.urraihanx.onevpn.ui.SplashOverlay
 import com.urraihanx.onevpn.ui.MainViewModel
 import com.urraihanx.onevpn.ui.SettingsViewModel
 import com.urraihanx.onevpn.ui.UpdateDialog
@@ -47,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as OneVpnApp
-        AppLock.init(app.settings.current.appLockEnabled)
+        AppLock.init(app, app.settings.current.appLockEnabled)
         // Cold start only; a language change recreates the Activity with a saved state and must not reconnect.
         if (savedInstanceState == null) viewModel.onAppLaunched()
         setContent {
@@ -69,9 +74,22 @@ class MainActivity : AppCompatActivity() {
 
             val locked by AppLock.locked.collectAsState()
             val view = LocalView.current
+            // Decided once per launch, so the intro cannot vanish mid-way when settings change under it.
+            var showIntro by rememberSaveable { mutableStateOf(!prefs.onboardingDone) }
+            var splashDone by rememberSaveable { mutableStateOf(false) }
             OneVpnTheme(palette, prefs.animations) {
                 CompositionLocalProvider(LocalHaptic provides { Feedback.tap(view, prefs.haptics) }) {
-                    if (locked && prefs.appLockEnabled) LockScreen(prefs) else Host(viewModel)
+                    Box(Modifier.fillMaxSize()) {
+                        when {
+                            locked && prefs.appLockEnabled -> LockScreen(prefs)
+                            showIntro -> Onboarding(onDone = {
+                                viewModel.finishOnboarding()
+                                showIntro = false
+                            })
+                            else -> Host(viewModel)
+                        }
+                        if (!splashDone) SplashOverlay(onFinished = { splashDone = true })
+                    }
                 }
             }
         }
@@ -85,6 +103,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if ((application as OneVpnApp).settings.current.appLockEnabled) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
         AppLock.onActivityResumed()
     }
 
@@ -144,7 +167,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         val update by settingsViewModel.update.collectAsState()
-        (update as? UpdateResult.Available)?.let { UpdateDialog(it, settingsViewModel::dismissUpdate) }
+        val updateDialogVisible by settingsViewModel.updateDialogVisible.collectAsState()
+        if (updateDialogVisible) {
+            (update as? UpdateResult.Available)?.let { available ->
+                UpdateDialog(available, settingsViewModel::dismissUpdate) { settingsViewModel.downloadUpdate(available) }
+            }
+        }
 
         val importPicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),

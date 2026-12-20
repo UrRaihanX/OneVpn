@@ -58,7 +58,8 @@ const val MTU_AUTO = 0
 const val MTU_MIN = 1280
 const val MTU_MAX = 1500
 
-val CONNECT_TIMEOUT_CHOICES = listOf(15, 25, 40)
+const val CONNECT_TIMEOUT_BUILTIN_SEC = 30
+val CONNECT_TIMEOUT_CHOICES = listOf(15, 25, 30, 40)
 
 /** Fallback resolvers used by DNS leak protection when nothing else is configured. */
 private val LEAK_PROTECTION_DNS = listOf("1.1.1.1", "1.0.0.1")
@@ -68,6 +69,8 @@ data class Prefs(
     val autoReconnect: Boolean = true,
     val favorites: Set<String> = emptySet(),
     val lastSyncMillis: Long = 0L,
+    /** True once the first-run intro was finished or skipped. */
+    val onboardingDone: Boolean = false,
 
     // Protocol
     val vpnPreference: VpnPreference = VpnPreference.AUTO,
@@ -78,13 +81,13 @@ data class Prefs(
     val autoConnectOnBoot: Boolean = false,
     val autoConnectUntrustedWifi: Boolean = false,
     val trustedSsids: Set<String> = emptySet(),
-    val connectTimeoutSec: Int = 25,
+    val connectTimeoutSec: Int = CONNECT_TIMEOUT_BUILTIN_SEC,
     val serverSelection: ServerSelection = ServerSelection.FASTEST,
 
     // Security and privacy
-    val killSwitch: Boolean = false,
+    val killSwitch: Boolean = true,
     val threatProtection: Boolean = false,
-    val dnsLeakProtection: Boolean = false,
+    val dnsLeakProtection: Boolean = true,
     val blockIpv6: Boolean = true,
     val appLockEnabled: Boolean = false,
     val appLockBiometric: Boolean = false,
@@ -143,8 +146,7 @@ data class Prefs(
         val custom = dnsServers()
         if (custom.isNotEmpty()) return custom
         if (threatProtection) return ConfigTools.dnsPresets.getValue("adguard")
-        if (dnsLeakProtection) return LEAK_PROTECTION_DNS
-        return emptyList()
+        return if (dnsLeakProtection) LEAK_PROTECTION_DNS else emptyList()
     }
 
     /** True when Threat protection is on but Custom DNS is overriding it. */
@@ -181,7 +183,12 @@ class Settings(context: Context) {
 
     /** Back to factory settings. Keeps the selected server, favorites and last sync time. */
     fun resetToDefaults() = update {
-        Prefs(selectedId = it.selectedId, favorites = it.favorites, lastSyncMillis = it.lastSyncMillis)
+        Prefs(
+            selectedId = it.selectedId,
+            favorites = it.favorites,
+            lastSyncMillis = it.lastSyncMillis,
+            onboardingDone = it.onboardingDone,
+        )
     }
 
     private fun load(): Prefs = Prefs(
@@ -189,6 +196,8 @@ class Settings(context: Context) {
         autoReconnect = sp.getBoolean("auto_reconnect", true),
         favorites = sp.getStringSet("favorites", emptySet())?.toSet() ?: emptySet(),
         lastSyncMillis = sp.getLong("last_sync", 0L),
+        // Installs that predate the intro already have these keys, so they never see it.
+        onboardingDone = sp.getBoolean("onboarding_done", sp.contains("last_sync") || sp.contains("selected_id")),
         vpnPreference = enumOf(sp.getString("vpn_pref", null), VpnPreference.AUTO),
         transportPreference = enumOf(sp.getString("transport_pref", null), TransportPreference.AUTO),
 
@@ -196,12 +205,12 @@ class Settings(context: Context) {
         autoConnectOnBoot = sp.getBoolean("ac_boot", false),
         autoConnectUntrustedWifi = sp.getBoolean("ac_wifi", false),
         trustedSsids = sp.getStringSet("trusted_ssids", emptySet())?.toSet() ?: emptySet(),
-        connectTimeoutSec = sp.getInt("connect_timeout", 25).takeIf { it in CONNECT_TIMEOUT_CHOICES } ?: 25,
+        connectTimeoutSec = CONNECT_TIMEOUT_BUILTIN_SEC,
         serverSelection = enumOf(sp.getString("server_selection", null), ServerSelection.FASTEST),
 
-        killSwitch = sp.getBoolean("kill_switch", false),
+        killSwitch = sp.getBoolean("kill_switch", true),
         threatProtection = sp.getBoolean("threat_protection", false),
-        dnsLeakProtection = sp.getBoolean("dns_leak", false),
+        dnsLeakProtection = sp.getBoolean("dns_leak", true),
         blockIpv6 = sp.getBoolean("block_ipv6", true),
         appLockEnabled = sp.getBoolean("app_lock", false),
         appLockBiometric = sp.getBoolean("app_lock_bio", false),
@@ -219,8 +228,8 @@ class Settings(context: Context) {
         proxyType = enumOf(sp.getString("proxy_type", null), ProxyType.NONE),
         proxyHost = sp.getString("proxy_host", "") ?: "",
         proxyPort = sp.getInt("proxy_port", 0),
-        proxyUser = sp.getString("proxy_user", "") ?: "",
-        proxyPass = sp.getString("proxy_pass", "") ?: "",
+        proxyUser = SecureStore.decrypt(sp.getString("proxy_user", "") ?: ""),
+        proxyPass = SecureStore.decrypt(sp.getString("proxy_pass", "") ?: ""),
 
         liveSpeedNotification = sp.getBoolean("live_speed", true),
         statusAlerts = sp.getBoolean("status_alerts", true),
@@ -244,6 +253,7 @@ class Settings(context: Context) {
             .putBoolean("auto_reconnect", p.autoReconnect)
             .putStringSet("favorites", p.favorites.toSet())
             .putLong("last_sync", p.lastSyncMillis)
+            .putBoolean("onboarding_done", p.onboardingDone)
             .putString("vpn_pref", p.vpnPreference.name)
             .putString("transport_pref", p.transportPreference.name)
 
@@ -274,8 +284,8 @@ class Settings(context: Context) {
             .putString("proxy_type", p.proxyType.name)
             .putString("proxy_host", p.proxyHost)
             .putInt("proxy_port", p.proxyPort)
-            .putString("proxy_user", p.proxyUser)
-            .putString("proxy_pass", p.proxyPass)
+            .putString("proxy_user", SecureStore.encrypt(p.proxyUser))
+            .putString("proxy_pass", SecureStore.encrypt(p.proxyPass))
 
             .putBoolean("live_speed", p.liveSpeedNotification)
             .putBoolean("status_alerts", p.statusAlerts)

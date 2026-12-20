@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
+import com.urraihanx.onevpn.data.LeakTestResult
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.SessionRecord
@@ -39,7 +40,6 @@ data class ListState(
     val query: String = "",
     val transport: TransportFilter = TransportFilter.ALL,
     val type: TypeFilter = TypeFilter.ANY,
-    val favoritesOnly: Boolean = false,
     val expandedCountry: String? = null,
 ) {
     val all: List<Server> get() = imported + servers
@@ -48,7 +48,7 @@ data class ListState(
         all.firstOrNull { it.id == selectedId } ?: all.firstOrNull()
 
     /** Servers that pass the Locations search and filters. */
-    fun visible(favorites: Set<String>): List<Server> {
+    fun visible(): List<Server> {
         val q = query.trim().lowercase()
         return all.filter { s ->
             val transportOk = when (transport) {
@@ -61,13 +61,12 @@ data class ListState(
                 TypeFilter.OPENVPN -> s.vpnType == VpnType.OPENVPN
                 TypeFilter.WIREGUARD -> s.vpnType == VpnType.WIREGUARD
             }
-            val favOk = !favoritesOnly || s.id in favorites
             val queryOk = q.isEmpty() ||
                 s.country.lowercase().contains(q) ||
                 s.city.lowercase().contains(q) ||
                 s.name.lowercase().contains(q) ||
                 s.host.lowercase().contains(q)
-            transportOk && typeOk && favOk && queryOk
+            transportOk && typeOk && queryOk
         }
     }
 }
@@ -98,7 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
     val list: StateFlow<ListState> = _list.asStateFlow()
 
+    private val _leakTest = MutableStateFlow(LeakTestResult())
+    val leakTest: StateFlow<LeakTestResult> = _leakTest.asStateFlow()
+
     private var pingJob: Job? = null
+    private var leakJob: Job? = null
 
     init {
         // Auto-Refresh off: only fetch when there is nothing to show yet.
@@ -129,20 +132,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuery(q: String) = _list.update { it.copy(query = q) }
     fun setTransport(t: TransportFilter) = _list.update { it.copy(transport = t) }
     fun setType(t: TypeFilter) = _list.update { it.copy(type = t) }
-    fun setFavoritesOnly(on: Boolean) = _list.update { it.copy(favoritesOnly = on) }
 
     fun toggleCountry(country: String) =
         _list.update { it.copy(expandedCountry = if (it.expandedCountry == country) null else country) }
 
     fun select(server: Server) = settings.update { it.copy(selectedId = server.id) }
 
-    fun toggleFavorite(server: Server) = settings.update {
-        val next = it.favorites.toMutableSet()
-        if (!next.add(server.id)) next.remove(server.id)
-        it.copy(favorites = next)
-    }
-
     fun consumeMessage() = _list.update { it.copy(message = null) }
+
+    fun finishOnboarding() = settings.update { it.copy(onboardingDone = true) }
 
     // ---- ping and Smart Fastest ------------------------------------------
 
@@ -234,6 +232,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onCacheCleared() = _list.update { it.copy(servers = emptyList()) }
 
     fun clearHistory() = oneVpn.history.clear()
+
+    fun runLeakTest() {
+        leakJob?.cancel()
+        _leakTest.update { it.copy(checking = true, error = null) }
+        leakJob = viewModelScope.launch {
+            _leakTest.value = oneVpn.leakChecker.run()
+        }
+    }
 
     private companion object {
         const val PING_BATCH = 4

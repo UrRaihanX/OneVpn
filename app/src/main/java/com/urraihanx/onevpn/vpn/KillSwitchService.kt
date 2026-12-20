@@ -17,6 +17,7 @@ import com.urraihanx.onevpn.MainActivity
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.AppLog
+import com.urraihanx.onevpn.system.AppLock
 
 /**
  * App-level kill switch. When a tunnel drops by itself this service takes over the VPN
@@ -33,12 +34,24 @@ class KillSwitchService : VpnService() {
     private var blackhole: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val app = application as OneVpnApp
         when (intent?.action) {
             ACTION_STOP -> {
                 release()
                 return START_NOT_STICKY
             }
-            ACTION_RECONNECT -> (application as OneVpnApp).controller.reconnect()
+            ACTION_UNBLOCK_USER -> {
+                if (app.settings.current.appLockEnabled && AppLock.locked.value) {
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    )
+                } else {
+                    release()
+                    return START_NOT_STICKY
+                }
+            }
+            ACTION_RECONNECT -> app.controller.reconnect()
         }
         ensureChannel()
         try {
@@ -118,7 +131,7 @@ class KillSwitchService : VpnService() {
         )
         val unblock = PendingIntent.getService(
             this, 12,
-            Intent(this, KillSwitchService::class.java).setAction(ACTION_STOP),
+            Intent(this, KillSwitchService::class.java).setAction(ACTION_UNBLOCK_USER),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -154,6 +167,7 @@ class KillSwitchService : VpnService() {
         private const val CHANNEL_ID = "onevpn_kill_switch"
         private const val NOTIFICATION_ID = 7002
         private const val ACTION_STOP = "com.urraihanx.onevpn.KILL_SWITCH_STOP"
+        private const val ACTION_UNBLOCK_USER = "com.urraihanx.onevpn.KILL_SWITCH_UNBLOCK_USER"
         private const val ACTION_RECONNECT = "com.urraihanx.onevpn.KILL_SWITCH_RECONNECT"
 
         /** True while the blackhole interface is up. */

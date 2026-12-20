@@ -38,3 +38,6 @@
 # ---- App entry points referenced from the manifest
 -keep class com.urraihanx.onevpn.OneVpnApp { *; }
 -keep class com.urraihanx.onevpn.vpn.StatusService { *; }
+-keep class com.urraihanx.onevpn.vpn.KillSwitchService { *; }
+-keep class com.urraihanx.onevpn.system.BootCompletedReceiver { *; }
+-keep class com.urraihanx.onevpn.system.OneVpnTileService { *; }

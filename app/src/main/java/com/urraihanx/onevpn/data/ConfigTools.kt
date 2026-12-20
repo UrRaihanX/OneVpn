@@ -14,7 +14,11 @@ object ConfigTools {
     )
 
     private val dangerousDirective = Regex(
-        """^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin)\b""",
+        """^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin|setenv|management|askpass|pkcs11-providers|engine)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val weakCipherDirective = Regex(
+        """^\s*cipher\s+(bf-cbc|des-[^\s]+|rc2-[^\s]+|none)\b""",
         RegexOption.IGNORE_CASE,
     )
     private val remoteLine = Regex("""^remote\s+([^\s#;]+)\s+(\d+)""", RegexOption.MULTILINE)
@@ -76,23 +80,21 @@ object ConfigTools {
                 kept.add(line)
                 continue
             }
-            if (!inInlineBlock && dangerousDirective.containsMatchIn(line)) continue
+            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || weakCipherDirective.containsMatchIn(line))) continue
             kept.add(line)
         }
         var cfg = kept.joinToString("\n").trim()
         require(extractRemote(cfg) != null) { "Invalid .ovpn: missing valid remote host/port." }
 
-        val lower = cfg.lowercase()
-        if (!lower.contains("data-ciphers")) {
-            val legacy = Regex("^cipher\\s+bf-cbc\\b", RegexOption.MULTILINE).containsMatchIn(lower)
-            val ciphers = if (legacy) {
-                "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC:BF-CBC"
-            } else {
-                "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-128-CBC:AES-256-CBC"
+        val safeCiphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC"
+        cfg = cfg.lineSequence()
+            .filterNot { line ->
+                val key = line.trim().substringBefore(' ').lowercase()
+                key == "data-ciphers" || key == "data-ciphers-fallback"
             }
-            val fallback = if (legacy) "BF-CBC" else "AES-128-CBC"
-            cfg = "$cfg\ndata-ciphers $ciphers\ndata-ciphers-fallback $fallback\n"
-        }
+            .joinToString("\n")
+            .trimEnd()
+        cfg += "\ndata-ciphers $safeCiphers\ndata-ciphers-fallback AES-256-GCM\n"
         return cfg
     }
 
@@ -202,6 +204,7 @@ object ConfigTools {
      * The directives are parsed by the engine's own config parser.
      */
     fun applyOpenVpnOptions(conf: String, proxy: ProxyConfig?, connectTimeoutSec: Int): String {
+        val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\n]"), ""), password = proxy.password.replace(Regex("[\\r\n]"), ""))
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
             extractProtocol(conf, "UDP") == "TCP"
         val out = ArrayList<String>()
@@ -286,22 +289,28 @@ object ConfigTools {
      */
     fun applyWireGuardTunnel(conf: String, o: TunnelOptions): String {
         val base = applyWireGuardOptions(conf, o.dns, o.splitMode, o.splitApps)
-        if (o.mtu == 0 && !o.allowLan && !o.blockIpv6) return base
-
         val lanBlocks = if (o.allowLan) ipv4WithoutPrivate() else emptyList()
         val out = ArrayList<String>()
         var inInterface = false
+        var inPeer = false
+        var keepaliveAdded = false
         for (line in base.split('\n')) {
             val t = line.trim()
             if (t.startsWith("[") && t.endsWith("]")) {
+                if (inPeer && !keepaliveAdded) {
+                    out.add("PersistentKeepalive = 25")
+                    keepaliveAdded = true
+                }
                 inInterface = t.equals("[Interface]", ignoreCase = true)
+                inPeer = t.equals("[Peer]", ignoreCase = true)
                 out.add(line)
                 if (inInterface && o.mtu != 0) out.add("MTU = ${o.mtu}")
                 continue
             }
             val key = t.substringBefore('=').trim().lowercase()
             if (inInterface && o.mtu != 0 && key == "mtu") continue
-            if (!inInterface && key == "allowedips") {
+            if (inPeer && key == "persistentkeepalive") keepaliveAdded = true
+            if (inPeer && key == "allowedips") {
                 val items = t.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() }
                 val full = "0.0.0.0/0" in items
                 val next = ArrayList<String>()
@@ -314,6 +323,7 @@ object ConfigTools {
             }
             out.add(line)
         }
+        if (inPeer && !keepaliveAdded) out.add("PersistentKeepalive = 25")
         return out.joinToString("\n")
     }
 }

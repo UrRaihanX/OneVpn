@@ -47,9 +47,9 @@ class ServerPicker(
      * Probes candidates and returns the best one, or null when nothing answers.
      * [fallbackUsed] is true when nothing matched the Protocol settings and the best overall was taken.
      */
-    suspend fun pickBest(): Pick? = withContext(Dispatchers.IO) {
+    suspend fun pickBest(excludeIds: Set<String> = emptySet()): Pick? = withContext(Dispatchers.IO) {
         val p = settings.current
-        val all = allServers()
+        val all = allServers().filterNot { it.id in excludeIds }
         if (all.isEmpty()) return@withContext null
 
         val matching = all.filter { matches(it, p) }
@@ -81,7 +81,8 @@ class ServerPicker(
                         }
                     }.awaitAll()
                 }
-                scored.minBy { it.second }.let { (s, ms) -> s.copy(pingMs = ms) }
+                scored.minBy { (s, median) -> median - ((s.speedMbps ?: 0.0).coerceIn(0.0, 200.0) * 0.4).toInt() }
+                    .let { (s, ms) -> s.copy(pingMs = ms) }
             }
         }
         AppLog.d(TAG, "Picked ${best.name} (${best.pingMs} ms) mode=${p.serverSelection} pool=${pool.size}")

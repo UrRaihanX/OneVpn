@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -16,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,13 +33,14 @@ import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.MTU_MAX
 import com.urraihanx.onevpn.data.MTU_MIN
 import com.urraihanx.onevpn.data.PinLock
+import kotlinx.coroutines.launch
 
 @Composable
 fun themedField(): androidx.compose.material3.TextFieldColors = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Ov.text,
     unfocusedTextColor = Ov.text,
     focusedBorderColor = Ov.accent,
-    unfocusedBorderColor = Ov.line,
+    unfocusedBorderColor = Ov.faint,
     focusedLabelColor = Ov.accent,
     unfocusedLabelColor = Ov.dim,
     errorBorderColor = Ov.alert,
@@ -51,6 +58,7 @@ private fun AppDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = OvShape.xl,
         containerColor = Ov.surface,
         titleContentColor = Ov.text,
         textContentColor = Ov.dim,
@@ -63,7 +71,44 @@ private fun AppDialog(
     )
 }
 
-/** Single choice from a short list. Picking an option closes the dialog. */
+/**
+ * Bottom sheet shell. Slides up, and slides back down before [onDismiss] runs, so closing
+ * after a pick never cuts the animation off. With motion off the sheet still works, it just
+ * follows the platform's own timing.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable (close: () -> Unit) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = {
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Ov.surface,
+        contentColor = Ov.text,
+        scrimColor = Ov.scrim,
+        shape = OvShape.sheet,
+    ) {
+        Column(Modifier.padding(bottom = Space.lg)) {
+            Text(
+                title,
+                color = Ov.text,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = Space.xxl, end = Space.xxl, bottom = Space.sm),
+            )
+            Column(Modifier.verticalScroll(rememberScrollState())) { content(close) }
+        }
+    }
+}
+
+/** Single choice from a short list, in a bottom sheet. Picking an option closes it. */
 @Composable
 fun <T> ChoiceDialog(
     title: String,
@@ -72,15 +117,27 @@ fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AppDialog(title, onDismiss) {
-        Column {
-            options.forEach { (value, label, description) ->
-                ChoiceRow(label, description, value == selected) {
-                    onSelect(value)
-                    onDismiss()
-                }
+    AppSheet(title, onDismiss) { close ->
+        options.forEach { (value, label, description) ->
+            ChoiceRow(label, description, value == selected) {
+                onSelect(value)
+                close()
             }
         }
+    }
+}
+
+/** Read-only text in a bottom sheet, for the privacy policy and licenses. */
+@Composable
+fun InfoSheet(title: String, body: String, onDismiss: () -> Unit) {
+    AppSheet(title, onDismiss) {
+        Text(
+            body,
+            color = Ov.dim,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.xs),
+        )
+        Spacer(Modifier.height(Space.sm))
     }
 }
 
@@ -165,7 +222,7 @@ fun MtuDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     colors = themedField(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
                 )
             }
         }
@@ -226,7 +283,7 @@ fun PinSetupDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Uni
                 stringResource(R.string.pin_forgot_warning),
                 color = Ov.amber,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 10.dp),
+                modifier = Modifier.padding(top = Space.sm),
             )
         }
     }
@@ -243,6 +300,6 @@ fun PinField(value: String, error: Boolean, label: String, onChange: (String) ->
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         colors = themedField(),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
     )
 }

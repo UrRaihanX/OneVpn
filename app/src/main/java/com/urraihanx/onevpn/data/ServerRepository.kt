@@ -9,7 +9,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -99,7 +101,7 @@ class ServerRepository(
 
     private fun commit(servers: List<Server>): SyncResult {
         val sorted = servers.sortedWith(compareBy<Server>({ it.country }, { it.name }))
-        runCatching { cacheFile.writeText(json.encodeToString(serverListSerializer, sorted)) }
+        runCatching { cacheFile.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, sorted))) }
         pruneConfigCache(sorted)
         return SyncResult(sorted, false, null)
     }
@@ -219,6 +221,26 @@ class ServerRepository(
                     password = o.str("password"),
                     version = version,
                     pingMs = prevPing[path],
+                    continent = o.str("continent"),
+                    continentCode = o.str("continent_code").uppercase().takeIf { it != "XX" }.orEmpty(),
+                    region = o.str("region"),
+                    regionName = o.str("region_name"),
+                    isp = o.str("isp").takeUnless { it.equals("Unknown", ignoreCase = true) }.orEmpty(),
+                    org = o.str("org"),
+                    asn = o.str("asn"),
+                    asName = o.str("as_name"),
+                    latitude = o.dbl("latitude"),
+                    longitude = o.dbl("longitude"),
+                    timezone = o.str("timezone"),
+                    utcOffsetSeconds = o.dbl("utc_offset_seconds")?.toInt(),
+                    speedMbps = o.dbl("speed_mbps"),
+                    mobile = o.bool("mobile"),
+                    proxy = o.bool("proxy"),
+                    hosting = o.bool("hosting"),
+                    geoOk = o.bool("geo_ok"),
+                    geoSource = o.str("geo_source"),
+                    serverId = o.str("id"),
+                    dataUpdatedUnix = version.takeIf { it != "0" }.orEmpty(),
                 ),
             )
         }
@@ -266,6 +288,10 @@ class ServerRepository(
     private fun JsonObject.str(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
 
+    private fun JsonObject.dbl(key: String): Double? = (this[key] as? JsonPrimitive)?.doubleOrNull
+
+    private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
+
     // ---- configs ----------------------------------------------------------
 
     /** Returns the sanitized config text for [server], downloading it on first use. */
@@ -273,15 +299,15 @@ class ServerRepository(
         if (server.imported) {
             val f = File(importDir, safeName(server.id) + ".cfg")
             if (!f.exists()) throw IOException("Imported profile file is missing.")
-            return@withContext f.readText()
+            return@withContext SecureStore.decrypt(f.readText())
         }
         val cached = File(configDir, safeName(server.id) + "_" + safeName(server.version) + ".cfg")
-        if (cached.exists() && cached.length() > 0) return@withContext cached.readText()
+        if (cached.exists() && cached.length() > 0) return@withContext SecureStore.decrypt(cached.readText())
 
         val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
         if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
         val prepared = prepare(server.vpnType, body)
-        cached.writeText(prepared)
+        cached.writeText(SecureStore.encrypt(prepared))
         prepared
     }
 
@@ -318,7 +344,7 @@ class ServerRepository(
         }
         val id = "import-" + UUID.randomUUID().toString().take(8)
         val name = displayName.substringBeforeLast('.').ifBlank { "Imported profile" }
-        File(importDir, safeName(id) + ".cfg").writeText(prepared)
+        File(importDir, safeName(id) + ".cfg").writeText(SecureStore.encrypt(prepared))
 
         val server = Server(
             id = id,
@@ -334,14 +360,14 @@ class ServerRepository(
             imported = true,
         )
         val all = loadImported() + server
-        importedIndex.writeText(json.encodeToString(serverListSerializer, all))
+        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, all)))
         server
     }
 
     suspend fun removeImported(id: String) = withContext(Dispatchers.IO) {
         File(importDir, safeName(id) + ".cfg").delete()
         val rest = loadImported().filterNot { it.id == id }
-        importedIndex.writeText(json.encodeToString(serverListSerializer, rest))
+        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
     }
 
     // ---- latency ----------------------------------------------------------
@@ -396,8 +422,10 @@ class ServerRepository(
 
     private fun readList(file: File): List<Server> {
         if (!file.exists()) return emptyList()
-        return runCatching { json.decodeFromString(serverListSerializer, file.readText()) }
-            .getOrDefault(emptyList())
+        return runCatching {
+            val raw = SecureStore.decrypt(file.readText())
+            if (raw.isBlank()) emptyList() else json.decodeFromString(serverListSerializer, raw)
+        }.getOrDefault(emptyList())
     }
 
     private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")

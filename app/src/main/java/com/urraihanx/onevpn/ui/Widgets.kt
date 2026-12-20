@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -16,6 +17,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,6 +30,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -68,8 +76,11 @@ fun ConnectDial(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 250.dp,
+    description: String = "",
 ) {
     val p = LocalPalette.current
+    val source = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(source, 0.96f)
     val animate = LocalAnimations.current
     val connected = stage == Stage.CONNECTED
     val busy = stage != Stage.IDLE && !connected
@@ -80,19 +91,36 @@ fun ConnectDial(
             busy -> p.accent
             else -> p.dim
         },
-        animationSpec = tween(600),
+        // Slow into connecting and connected, quick on the way back to idle.
+        animationSpec = tween(motionMs(if (connected || busy) Motion.hero else Motion.base)),
         label = "ring",
     )
     val halo by animateFloatAsState(
         targetValue = if (connected) 1f else 0f,
-        animationSpec = tween(700, easing = FastOutSlowInEasing),
+        animationSpec = tween(motionMs(if (connected) Motion.hero else Motion.base), easing = FastOutSlowInEasing),
         label = "halo",
     )
     val pulseOn by animateFloatAsState(
         targetValue = if (busy) 1f else 0f,
-        animationSpec = tween(400),
+        animationSpec = tween(motionMs(Motion.base)),
         label = "pulseOn",
     )
+
+    // One-shot ring that leaves the core when the tunnel comes up. 1f = finished or not running.
+    // Skipped when the dial first appears already connected, so reopening the app stays calm.
+    val haptic = LocalHaptic.current
+    val bloom = remember { Animatable(1f) }
+    var wasConnected by remember { mutableStateOf(connected) }
+    LaunchedEffect(connected) {
+        if (connected && !wasConnected) {
+            haptic()
+            if (animate) {
+                bloom.snapTo(0f)
+                bloom.animateTo(1f, tween(Motion.hero, easing = Motion.enter))
+            }
+        }
+        wasConnected = connected
+    }
 
     val phase = loop(animate && busy, 0f, 1f, 2400, LinearEasing, RepeatMode.Restart, "phase")
     val spin = loop(animate && busy, 0f, 360f, 1800, LinearEasing, RepeatMode.Restart, "spin")
@@ -101,9 +129,15 @@ fun ConnectDial(
     Box(
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
+            .semantics { if (description.isNotEmpty()) contentDescription = description }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = source,
                 indication = null,
+                role = Role.Button,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
@@ -143,6 +177,16 @@ fun ConnectDial(
                         style = Stroke(width = 2.dp.toPx()),
                     )
                 }
+            }
+
+            val b = bloom.value
+            if (b < 1f) {
+                drawCircle(
+                    color = p.emerald.copy(alpha = (1f - b) * 0.6f),
+                    radius = core + (half - core) * b,
+                    center = c,
+                    style = Stroke(width = 3.dp.toPx() * (1f - b) + 1.dp.toPx()),
+                )
             }
 
             drawCircle(
