@@ -38,14 +38,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.urraihanx.onevpn.R
-import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.vpn.VpnUiState
 import kotlinx.coroutines.delay
 
 @Composable
 fun ActivityScreen(
     vpn: VpnUiState,
-    @Suppress("UNUSED_PARAMETER") history: List<SessionRecord>,
     vm: MainViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -230,9 +228,14 @@ fun ActivityScreen(
                 }
                 LeakMetaRow(stringResource(R.string.leak_dns_active), shownDns)
                 Spacer(Modifier.height(4.dp))
+                val ipv6Status = when {
+                    leak.checking && leak.ipv6Address.isEmpty() -> stringResource(R.string.leak_checking)
+                    leak.ipv6Address.isNotBlank() -> stringResource(R.string.leak_ipv6_exposed, leak.ipv6Address)
+                    else -> stringResource(R.string.leak_ipv6_blocked)
+                }
                 LeakMetaRow(
                     stringResource(R.string.leak_ipv6_label),
-                    stringResource(if (prefs.blockIpv6) R.string.leak_ipv6_blocked else R.string.off),
+                    ipv6Status,
                 )
             }
         }

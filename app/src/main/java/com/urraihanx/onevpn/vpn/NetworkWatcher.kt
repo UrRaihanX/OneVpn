@@ -5,58 +5,36 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
-import android.net.wifi.WifiInfo
-import android.net.wifi.WifiManager
-import android.os.Build
 import com.urraihanx.onevpn.data.AppLog
-import com.urraihanx.onevpn.data.Settings
 
 /**
  * Watches the real (non-VPN) networks through [ConnectivityManager.NetworkCallback] and tells
  * the [VpnController] about three things: the network went away, it came back, and the phone
- * moved between Wi-Fi and mobile data. It also starts the VPN when the phone joins a Wi-Fi
- * network that is not on the trusted list.
+ * moved between Wi-Fi and mobile data.
  *
  * VPN networks are excluded from the request, so the tunnel's own interface never looks like a switch.
  */
 class NetworkWatcher(
     context: Context,
-    private val settings: Settings,
     private val controller: VpnController,
 ) {
     private val app = context.applicationContext
     private val cm = app.getSystemService(ConnectivityManager::class.java)
-    private val wifi = app.getSystemService(Context.WIFI_SERVICE) as? WifiManager
 
     private val known = LinkedHashMap<Network, NetworkCapabilities>()
     private var bestHandle = 0L
-    private var untrustedCheckedHandle = 0L
     private var started = false
 
-    private fun onSeen(network: Network, caps: NetworkCapabilities) {
-        synchronized(known) { known[network] = caps }
-        reevaluate()
-    }
+    private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            synchronized(known) { known[network] = caps }
+            reevaluate()
+        }
 
-    private fun onGone(network: Network) {
-        synchronized(known) { known.remove(network) }
-        reevaluate()
-    }
-
-    private val callback: ConnectivityManager.NetworkCallback =
-        if (Build.VERSION.SDK_INT >= 31) Api31Callback() else LegacyCallback()
-
-    private inner class LegacyCallback : ConnectivityManager.NetworkCallback() {
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = onSeen(network, caps)
-        override fun onLost(network: Network) = onGone(network)
-    }
-
-    /** FLAG_INCLUDE_LOCATION_INFO is what lets the callback see the Wi-Fi name (with location permission). */
-    @androidx.annotation.RequiresApi(31)
-    private inner class Api31Callback :
-        ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
-        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = onSeen(network, caps)
-        override fun onLost(network: Network) = onGone(network)
+        override fun onLost(network: Network) {
+            synchronized(known) { known.remove(network) }
+            reevaluate()
+        }
     }
 
     fun start() {
@@ -100,44 +78,6 @@ class NetworkWatcher(
                 }
             }
         }
-
-        // Untrusted Wi-Fi: once per Wi-Fi network, as soon as it is validated.
-        if (net != null && caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
-            untrustedCheckedHandle != handle
-        ) {
-            untrustedCheckedHandle = handle
-            checkUntrustedWifi(caps)
-        }
-    }
-
-    private fun checkUntrustedWifi(caps: NetworkCapabilities) {
-        val p = settings.current
-        if (!p.autoConnectUntrustedWifi) return
-        val ssid = readSsid(caps)
-        if (ssid != null && ssid in p.trustedSsids) {
-            AppLog.i(TAG, "Trusted Wi-Fi detected, not connecting")
-            return
-        }
-        AppLog.i(TAG, "Untrusted Wi-Fi detected, connecting")
-        controller.connectPreferred(reason = "untrusted Wi-Fi", allowPrompt = false)
-    }
-
-    /** The current Wi-Fi name, or null when Android hides it (no location permission). */
-    @Suppress("DEPRECATION")
-    fun readSsid(caps: NetworkCapabilities? = null): String? {
-        var ssid: String? = null
-        if (Build.VERSION.SDK_INT >= 29 && caps != null) {
-            ssid = (caps.transportInfo as? WifiInfo)?.ssid
-        }
-        if (ssid.isNullOrBlank() || ssid == UNKNOWN_SSID) {
-            ssid = try {
-                wifi?.connectionInfo?.ssid
-            } catch (e: SecurityException) {
-                null
-            }
-        }
-        return ssid?.removeSurrounding("\"")?.takeIf { it.isNotBlank() && it != UNKNOWN_SSID }
     }
 
     private fun describe(caps: NetworkCapabilities?): String = when {
@@ -150,6 +90,5 @@ class NetworkWatcher(
 
     private companion object {
         const val TAG = "Network"
-        const val UNKNOWN_SSID = "<unknown ssid>"
     }
 }

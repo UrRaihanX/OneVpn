@@ -39,10 +39,6 @@ class OneVpnTileService : TileService() {
     }
 
     override fun onClick() {
-        if (app.settings.current.appLockEnabled && AppLock.locked.value) {
-            openApp()
-            return
-        }
         val controller = app.controller
         when (controller.state.value.stage) {
             Stage.IDLE -> {

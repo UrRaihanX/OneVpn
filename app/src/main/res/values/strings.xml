@@ -489,5 +489,8 @@
     <string name="leak_dns_active">Active DNS:</string>
     <string name="leak_ipv6_label">IPv6 Leak Protection:</string>
     <string name="leak_ipv6_blocked">Blocked</string>
+    <string name="leak_ipv6_exposed">Exposed (%1$s)</string>
+    <string name="battery_status_unrestricted">Unrestricted</string>
+    <string name="battery_status_optimized">Optimized</string>
     <string name="leak_run_test">Run IP &amp; DNS Test</string>
 </resources>

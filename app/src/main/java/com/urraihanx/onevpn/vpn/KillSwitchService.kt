@@ -17,7 +17,6 @@ import com.urraihanx.onevpn.MainActivity
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.AppLog
-import com.urraihanx.onevpn.system.AppLock
 
 /**
  * App-level kill switch. When a tunnel drops by itself this service takes over the VPN
@@ -41,15 +40,8 @@ class KillSwitchService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_UNBLOCK_USER -> {
-                if (app.settings.current.appLockEnabled && AppLock.locked.value) {
-                    startActivity(
-                        Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                    )
-                } else {
-                    release()
-                    return START_NOT_STICKY
-                }
+                release()
+                return START_NOT_STICKY
             }
             ACTION_RECONNECT -> app.controller.reconnect()
         }

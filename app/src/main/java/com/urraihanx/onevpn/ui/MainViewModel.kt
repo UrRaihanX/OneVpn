@@ -10,7 +10,6 @@ import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.LeakTestResult
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.Server
-import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.data.TransportPreference
 import com.urraihanx.onevpn.data.VpnPreference
 import com.urraihanx.onevpn.data.VpnType
@@ -77,7 +76,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = oneVpn.settings
     val controller = oneVpn.controller
     val prefs: StateFlow<Prefs> = settings.prefs
-    val history: StateFlow<List<SessionRecord>> = oneVpn.history.sessions
 
     private val _list = MutableStateFlow(
         ListState(
@@ -230,8 +228,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Drops the in-memory synced list after the cache files were deleted. */
     fun onCacheCleared() = _list.update { it.copy(servers = emptyList()) }
-
-    fun clearHistory() = oneVpn.history.clear()
 
     fun runLeakTest() {
         leakJob?.cancel()

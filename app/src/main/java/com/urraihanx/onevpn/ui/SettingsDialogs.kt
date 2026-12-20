@@ -27,12 +27,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.MTU_MAX
 import com.urraihanx.onevpn.data.MTU_MIN
-import com.urraihanx.onevpn.data.PinLock
 import kotlinx.coroutines.launch
 
 @Composable
@@ -227,79 +225,4 @@ fun MtuDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
             }
         }
     }
-}
-
-/** Asks for the current PIN. [verify] returns true when the PIN is right. */
-@Composable
-fun PinPromptDialog(
-    title: String,
-    message: String,
-    verify: (String) -> Boolean,
-    onSuccess: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var pin by rememberSaveable { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    AppDialog(
-        title,
-        onDismiss,
-        confirm = {
-            TextButton(
-                onClick = {
-                    if (verify(pin)) { onSuccess(); onDismiss() } else { wrong = true; pin = "" }
-                },
-                enabled = pin.length >= PinLock.MIN_LENGTH,
-            ) { Text(stringResource(R.string.confirm), color = Ov.accent) }
-        },
-    ) {
-        Column {
-            Text(message, style = MaterialTheme.typography.bodyMedium)
-            PinField(pin, wrong, stringResource(R.string.pin_label)) { pin = it; wrong = false }
-        }
-    }
-}
-
-/** Two-step PIN entry: choose, then repeat. */
-@Composable
-fun PinSetupDialog(title: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var first by rememberSaveable { mutableStateOf("") }
-    var second by rememberSaveable { mutableStateOf("") }
-    val matches = first == second
-    val ok = PinLock.isValidPin(first) && matches
-    AppDialog(
-        title,
-        onDismiss,
-        confirm = {
-            TextButton(onClick = { onSave(first); onDismiss() }, enabled = ok) {
-                Text(stringResource(R.string.save), color = Ov.accent)
-            }
-        },
-    ) {
-        Column {
-            Text(stringResource(R.string.pin_setup_body, PinLock.MIN_LENGTH, PinLock.MAX_LENGTH), style = MaterialTheme.typography.bodyMedium)
-            PinField(first, false, stringResource(R.string.pin_new)) { first = it }
-            PinField(second, second.isNotEmpty() && !matches, stringResource(R.string.pin_repeat)) { second = it }
-            Text(
-                stringResource(R.string.pin_forgot_warning),
-                color = Ov.amber,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = Space.sm),
-            )
-        }
-    }
-}
-
-@Composable
-fun PinField(value: String, error: Boolean, label: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.filter(Char::isDigit).take(PinLock.MAX_LENGTH)) },
-        singleLine = true,
-        isError = error,
-        label = { Text(label) },
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        colors = themedField(),
-        modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
-    )
 }

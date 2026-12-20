@@ -33,10 +33,10 @@ class SecurityFixesTest {
 
     @Test
     fun effectiveDnsHonorsDnsLeakProtectionToggle() {
-        val enabled = Prefs(dnsMode = DNS_OFF, threatProtection = false, dnsLeakProtection = true)
+        val enabled = Prefs(dnsMode = DNS_OFF, dnsLeakProtection = true)
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), enabled.effectiveDns())
 
-        val disabled = Prefs(dnsMode = DNS_OFF, threatProtection = false, dnsLeakProtection = false)
+        val disabled = Prefs(dnsMode = DNS_OFF, dnsLeakProtection = false)
         assertEquals(emptyList<String>(), disabled.effectiveDns())
     }
 

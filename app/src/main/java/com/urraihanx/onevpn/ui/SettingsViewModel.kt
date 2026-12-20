@@ -14,16 +14,13 @@ import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.AppLanguage
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.DNS_CUSTOM
-import com.urraihanx.onevpn.data.PinLock
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ProxyType
 import com.urraihanx.onevpn.data.ServerSelection
-import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.data.SplitMode
 import com.urraihanx.onevpn.data.ThemeMode
 import com.urraihanx.onevpn.data.TransportPreference
 import com.urraihanx.onevpn.data.VpnPreference
-import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.system.DeviceState
 import com.urraihanx.onevpn.system.Language
 import com.urraihanx.onevpn.system.UpdateResult
@@ -51,10 +48,7 @@ class AppInfo(
 data class DeviceUi(
     val batteryUnrestricted: Boolean = false,
     val notificationsGranted: Boolean = true,
-    val locationGranted: Boolean = false,
-    val backgroundLocationGranted: Boolean = false,
     val tile: DeviceState.TileStatus = DeviceState.TileStatus.UNKNOWN,
-    val biometricAvailable: Boolean = false,
 )
 
 data class AppsState(val apps: List<AppInfo> = emptyList(), val loading: Boolean = false)
@@ -72,9 +66,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val update: StateFlow<UpdateResult> = oneVpn.updates.result
     val updateDialogVisible: StateFlow<Boolean> = oneVpn.updates.dialogVisible
     val updateDownload: StateFlow<UpdateDownloadState> = oneVpn.updates.download
-
-    /** Finished sessions, for the usage totals on the Data & Storage page. */
-    val history: StateFlow<List<SessionRecord>> = oneVpn.history.sessions
 
     private val _pendingReconnect = MutableStateFlow(false)
 
@@ -133,10 +124,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = DeviceUi(
             batteryUnrestricted = DeviceState.isIgnoringBatteryOptimizations(ctx),
             notificationsGranted = DeviceState.notificationsGranted(ctx),
-            locationGranted = DeviceState.locationGranted(ctx),
-            backgroundLocationGranted = DeviceState.backgroundLocationGranted(ctx),
             tile = DeviceState.tileStatus(ctx),
-            biometricAvailable = AppLock.biometricAvailable(ctx),
         )
     }
 
@@ -150,22 +138,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setVpnPreference(v: VpnPreference) = change { it.copy(vpnPreference = v) }
     fun setTransportPreference(t: TransportPreference) = change { it.copy(transportPreference = t) }
     fun setAutoConnectOnLaunch(on: Boolean) = change { it.copy(autoConnectOnLaunch = on) }
-    fun setAutoConnectOnBoot(on: Boolean) = change { it.copy(autoConnectOnBoot = on) }
-    fun setAutoConnectUntrustedWifi(on: Boolean) = change { it.copy(autoConnectUntrustedWifi = on) }
     fun setAutoReconnect(on: Boolean) = change { it.copy(autoReconnect = on) }
-    fun setConnectTimeout(seconds: Int) = change { it.copy(connectTimeoutSec = seconds) }
     fun setServerSelection(s: ServerSelection) = change { it.copy(serverSelection = s) }
-
-    fun addTrustedSsid(ssid: String) {
-        val clean = ssid.trim()
-        if (clean.isEmpty()) return
-        change { it.copy(trustedSsids = it.trustedSsids + clean) }
-    }
-
-    fun removeTrustedSsid(ssid: String) = change { it.copy(trustedSsids = it.trustedSsids - ssid) }
-
-    /** The Wi-Fi name the phone is on now, or null when Android hides it. */
-    fun currentSsid(): String? = oneVpn.networkWatcher.readSsid()
 
     // ---- 2. security and privacy -----------------------------------------
 
@@ -174,39 +148,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         if (!on) controller.releaseKillSwitch()
     }
 
-    fun setThreatProtection(on: Boolean) = change(tunnel = true) { it.copy(threatProtection = on) }
     fun setDnsLeakProtection(on: Boolean) = change(tunnel = true) { it.copy(dnsLeakProtection = on) }
     fun setBlockIpv6(on: Boolean) = change(tunnel = true) { it.copy(blockIpv6 = on) }
-
-    /** Turns App Lock on with a new PIN. */
-    fun enableAppLock(pin: String) {
-        if (!PinLock.isValidPin(pin)) return
-        viewModelScope.launch {
-            val salt = PinLock.newSalt()
-            val hash = withContext(Dispatchers.Default) { PinLock.hash(pin, salt) }
-            change { it.copy(appLockEnabled = true, pinSalt = salt, pinHash = hash) }
-            say(R.string.msg_lock_on)
-        }
-    }
-
-    fun changePin(pin: String) {
-        if (!PinLock.isValidPin(pin)) return
-        viewModelScope.launch {
-            val salt = PinLock.newSalt()
-            val hash = withContext(Dispatchers.Default) { PinLock.hash(pin, salt) }
-            change { it.copy(pinSalt = salt, pinHash = hash) }
-            say(R.string.msg_pin_changed)
-        }
-    }
-
-    /** The caller has already confirmed the PIN. */
-    fun disableAppLock() {
-        change { it.copy(appLockEnabled = false, appLockBiometric = false, pinSalt = "", pinHash = "") }
-        AppLock.onSettingChanged(false)
-        say(R.string.msg_lock_off)
-    }
-
-    fun setBiometric(on: Boolean) = change { it.copy(appLockBiometric = on) }
 
     // ---- 3. network and routing ------------------------------------------
 
@@ -294,11 +237,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setStatusAlerts(on: Boolean) = change { it.copy(statusAlerts = on) }
     fun setAutoRefreshServers(on: Boolean) = change { it.copy(autoRefreshServers = on) }
 
-    fun clearHistory() {
-        oneVpn.history.clear()
-        say(R.string.msg_history_cleared)
-    }
-
     fun refreshCacheSize() {
         viewModelScope.launch(Dispatchers.IO) { _cacheBytes.value = oneVpn.repository.cacheSizeBytes() }
     }
@@ -358,7 +296,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         settings.resetToDefaults()
         controller.releaseKillSwitch()
         AppLog.verbose = false
-        AppLock.onSettingChanged(false)
         Language.apply(AppLanguage.SYSTEM)
         tunnelSettingChanged()
         refreshDevice()

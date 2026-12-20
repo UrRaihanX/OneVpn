@@ -59,7 +59,6 @@ const val MTU_MIN = 1280
 const val MTU_MAX = 1500
 
 const val CONNECT_TIMEOUT_BUILTIN_SEC = 30
-val CONNECT_TIMEOUT_CHOICES = listOf(15, 25, 30, 40)
 
 /** Fallback resolvers used by DNS leak protection when nothing else is configured. */
 private val LEAK_PROTECTION_DNS = listOf("1.1.1.1", "1.0.0.1")
@@ -78,21 +77,13 @@ data class Prefs(
 
     // Connection
     val autoConnectOnLaunch: Boolean = false,
-    val autoConnectOnBoot: Boolean = false,
-    val autoConnectUntrustedWifi: Boolean = false,
-    val trustedSsids: Set<String> = emptySet(),
     val connectTimeoutSec: Int = CONNECT_TIMEOUT_BUILTIN_SEC,
     val serverSelection: ServerSelection = ServerSelection.FASTEST,
 
     // Security and privacy
     val killSwitch: Boolean = true,
-    val threatProtection: Boolean = false,
     val dnsLeakProtection: Boolean = true,
     val blockIpv6: Boolean = true,
-    val appLockEnabled: Boolean = false,
-    val appLockBiometric: Boolean = false,
-    val pinHash: String = "",
-    val pinSalt: String = "",
 
     // Custom DNS
     val dnsMode: String = DNS_OFF,
@@ -139,26 +130,20 @@ data class Prefs(
 
     /**
      * The resolvers that will actually be applied, in order of precedence:
-     * Custom DNS, then Threat protection, then DNS leak protection fallback.
+     * Custom DNS, then DNS leak protection fallback.
      * Empty means "leave as the server pushes".
      */
     fun effectiveDns(): List<String> {
         val custom = dnsServers()
         if (custom.isNotEmpty()) return custom
-        if (threatProtection) return ConfigTools.dnsPresets.getValue("adguard")
         return if (dnsLeakProtection) LEAK_PROTECTION_DNS else emptyList()
     }
-
-    /** True when Threat protection is on but Custom DNS is overriding it. */
-    fun threatProtectionOverridden(): Boolean = threatProtection && dnsServers().isNotEmpty()
 
     /** Split tunneling only counts when it has apps to act on. */
     fun splitActive(): Boolean = splitMode != SplitMode.OFF && splitApps.isNotEmpty()
 
     fun proxyConfigured(): Boolean =
         proxyType != ProxyType.NONE && proxyHost.isNotBlank() && proxyPort in 1..65535
-
-    fun hasPin(): Boolean = pinHash.isNotEmpty() && pinSalt.isNotEmpty()
 }
 
 /** SharedPreferences wrapper that exposes every setting as one observable [Prefs]. */
@@ -202,20 +187,12 @@ class Settings(context: Context) {
         transportPreference = enumOf(sp.getString("transport_pref", null), TransportPreference.AUTO),
 
         autoConnectOnLaunch = sp.getBoolean("ac_launch", false),
-        autoConnectOnBoot = sp.getBoolean("ac_boot", false),
-        autoConnectUntrustedWifi = sp.getBoolean("ac_wifi", false),
-        trustedSsids = sp.getStringSet("trusted_ssids", emptySet())?.toSet() ?: emptySet(),
         connectTimeoutSec = CONNECT_TIMEOUT_BUILTIN_SEC,
         serverSelection = enumOf(sp.getString("server_selection", null), ServerSelection.FASTEST),
 
         killSwitch = sp.getBoolean("kill_switch", true),
-        threatProtection = sp.getBoolean("threat_protection", false),
         dnsLeakProtection = sp.getBoolean("dns_leak", true),
         blockIpv6 = sp.getBoolean("block_ipv6", true),
-        appLockEnabled = sp.getBoolean("app_lock", false),
-        appLockBiometric = sp.getBoolean("app_lock_bio", false),
-        pinHash = sp.getString("pin_hash", "") ?: "",
-        pinSalt = sp.getString("pin_salt", "") ?: "",
 
         dnsMode = migrateDns(sp.getString("dns_mode", null) ?: sp.getString("dns_preset", null)),
         customDns1 = sp.getString("dns_custom1", "") ?: "",
@@ -258,20 +235,12 @@ class Settings(context: Context) {
             .putString("transport_pref", p.transportPreference.name)
 
             .putBoolean("ac_launch", p.autoConnectOnLaunch)
-            .putBoolean("ac_boot", p.autoConnectOnBoot)
-            .putBoolean("ac_wifi", p.autoConnectUntrustedWifi)
-            .putStringSet("trusted_ssids", p.trustedSsids.toSet())
             .putInt("connect_timeout", p.connectTimeoutSec)
             .putString("server_selection", p.serverSelection.name)
 
             .putBoolean("kill_switch", p.killSwitch)
-            .putBoolean("threat_protection", p.threatProtection)
             .putBoolean("dns_leak", p.dnsLeakProtection)
             .putBoolean("block_ipv6", p.blockIpv6)
-            .putBoolean("app_lock", p.appLockEnabled)
-            .putBoolean("app_lock_bio", p.appLockBiometric)
-            .putString("pin_hash", p.pinHash)
-            .putString("pin_salt", p.pinSalt)
 
             .putString("dns_mode", p.dnsMode)
             .putString("dns_custom1", p.customDns1)

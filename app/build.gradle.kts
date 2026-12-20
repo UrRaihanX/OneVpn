@@ -13,8 +13,8 @@ android {
         applicationId = "com.urraihanx.onevpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.0"
+        versionCode = 4
+        versionName = "2.0.1"
 
         // Phone-universal APK: real phones only, no x86 emulator bloat.
         ndk {
@@ -90,9 +90,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.core:core-ktx:1.15.0")
-    // AppCompat: per-app language (AppCompatDelegate.setApplicationLocales) and the FragmentActivity BiometricPrompt needs.
+    // AppCompat: per-app language (AppCompatDelegate.setApplicationLocales).
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

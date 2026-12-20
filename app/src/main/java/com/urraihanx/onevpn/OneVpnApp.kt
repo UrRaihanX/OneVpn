@@ -2,7 +2,6 @@ package com.urraihanx.onevpn
 
 import android.app.Application
 import com.urraihanx.onevpn.data.AppLog
-import com.urraihanx.onevpn.data.HistoryStore
 import com.urraihanx.onevpn.data.LeakChecker
 import com.urraihanx.onevpn.data.ServerPicker
 import com.urraihanx.onevpn.data.ServerRepository
@@ -22,8 +21,6 @@ import java.util.concurrent.TimeUnit
 class OneVpnApp : Application() {
     lateinit var settings: Settings
         private set
-    lateinit var history: HistoryStore
-        private set
     lateinit var repository: ServerRepository
         private set
     lateinit var controller: VpnController
@@ -42,7 +39,6 @@ class OneVpnApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
-        history = HistoryStore(this)
         val http = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -50,10 +46,10 @@ class OneVpnApp : Application() {
             .build()
         repository = ServerRepository(this, http)
         picker = ServerPicker(repository, settings)
-        controller = VpnController(this, repository, settings, history, appScope, picker)
+        controller = VpnController(this, repository, settings, appScope, picker)
         updates = UpdateManager(this, http, settings)
         leakChecker = LeakChecker(this, http)
-        networkWatcher = NetworkWatcher(this, settings, controller)
+        networkWatcher = NetworkWatcher(this, controller)
         networkWatcher.start()
 
         // Keep process-wide switches in step with the saved settings.

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
@@ -72,7 +73,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.urraihanx.onevpn.R
@@ -80,7 +80,6 @@ import com.urraihanx.onevpn.data.AppLanguage
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.TransportPreference
 import com.urraihanx.onevpn.data.VpnPreference
-import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.system.DeviceState
 import kotlin.math.roundToInt
 
@@ -97,26 +96,14 @@ enum class SettingsPage(val depth: Int) {
     fun back(): SettingsPage = HUB
 }
 
-/** Starts a system screen and tells App Lock that coming back is not a reason to relock. */
-fun Context.openExternal(intent: Intent): Boolean {
-    AppLock.expectReturn()
-    return try {
-        startActivity(intent)
-        true
-    } catch (e: ActivityNotFoundException) {
-        false
-    } catch (e: SecurityException) {
-        false
-    }
-}
-
-fun Context.asFragmentActivity(): FragmentActivity? {
-    var c: Context? = this
-    while (c is android.content.ContextWrapper) {
-        if (c is FragmentActivity) return c
-        c = c.baseContext
-    }
-    return null
+/** Starts a system screen safely without crashing if no handler exists. */
+fun Context.openExternal(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (e: ActivityNotFoundException) {
+    false
+} catch (e: SecurityException) {
+    false
 }
 
 @Composable
@@ -222,6 +209,7 @@ private fun Hub(
 ) {
     val ctx = LocalContext.current
     val pending by vm.pendingReconnect.collectAsState()
+    val device by vm.device.collectAsState()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -305,6 +293,13 @@ private fun Hub(
                 checked = prefs.allowLan,
                 onChange = vm::setAllowLan,
             )
+            RowDivider()
+            CompactNavRow(
+                icon = Icons.Filled.Tune,
+                title = stringResource(R.string.mtu_title),
+                value = if (prefs.mtu == 0) stringResource(R.string.mtu_auto) else prefs.mtu.toString(),
+                onClick = { dialog = "mtu" },
+            )
         }
 
         // Personalize
@@ -331,6 +326,22 @@ private fun Hub(
         // Tools
         CompactSectionHeader(stringResource(R.string.set_tools))
         Panel {
+            CompactNavRow(
+                icon = Icons.Filled.BatteryChargingFull,
+                title = stringResource(R.string.battery_title),
+                value = stringResource(
+                    if (device.batteryUnrestricted) R.string.battery_status_unrestricted
+                    else R.string.battery_status_optimized,
+                ),
+                onClick = {
+                    if (!ctx.openExternal(DeviceState.batteryListIntent()) &&
+                        !ctx.openExternal(DeviceState.appDetailsIntent(ctx))
+                    ) {
+                        vm.toast(R.string.msg_cannot_open_settings)
+                    }
+                },
+            )
+            RowDivider()
             CompactNavRow(
                 icon = Icons.Filled.Description,
                 title = stringResource(R.string.set_logs_viewer),
@@ -381,6 +392,11 @@ private fun Hub(
             },
             selected = prefs.language,
             onSelect = vm::setLanguage,
+            onDismiss = { dialog = null },
+        )
+        "mtu" -> MtuDialog(
+            current = prefs.mtu,
+            onSave = vm::setMtu,
             onDismiss = { dialog = null },
         )
         "privacy" -> InfoSheet(

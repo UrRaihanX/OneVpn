@@ -3,10 +3,12 @@ name: Build APK
 on:
   push:
     branches: [main, kotlin-rewrite]
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -62,26 +64,26 @@ jobs:
             echo "No APK produced" >&2
             exit 1
           fi
-          cp "$APK" OneVPN-Kotlin.apk
+          cp "$APK" OneVPN.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs OneVPN-Kotlin.apk
+            "$APKSIGNER" verify --print-certs OneVPN.apk
           fi
-          SHA256=$(sha256sum OneVPN-Kotlin.apk | awk '{print $1}')
-          echo "$SHA256  OneVPN-Kotlin.apk" > OneVPN-Kotlin.apk.sha256
-          echo "path=OneVPN-Kotlin.apk" >> "$GITHUB_OUTPUT"
+          SHA256=$(sha256sum OneVPN.apk | awk '{print $1}')
+          echo "$SHA256  OneVPN.apk" > OneVPN.apk.sha256
+          echo "path=OneVPN.apk" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
       - name: Print APK summary
         run: |
-          BYTES=$(stat -c%s OneVPN-Kotlin.apk)
+          BYTES=$(stat -c%s OneVPN.apk)
           MB=$(awk -v b="$BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
           {
-            echo "## OneVPN Kotlin APK"
+            echo "## OneVPN APK"
             echo ""
             echo "| File | Size | Signing | SHA-256 |"
             echo "| --- | --- | --- | --- |"
-            echo "| OneVPN-Kotlin.apk | **${MB} MB** (${BYTES} bytes) | `${{ steps.keystore.outputs.mode }}` | `${{ steps.apk.outputs.sha256 }}` |"
+            echo "| OneVPN.apk | **${MB} MB** (${BYTES} bytes) | `${{ steps.keystore.outputs.mode }}` | `${{ steps.apk.outputs.sha256 }}` |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "APK size: ${MB} MB"
           echo "SHA256: ${{ steps.apk.outputs.sha256 }}"
@@ -89,8 +91,22 @@ jobs:
       - name: Upload APK and SHA-256
         uses: actions/upload-artifact@v4
         with:
-          name: OneVPN-Kotlin-APK
+          name: OneVPN-APK
           path: |
-            OneVPN-Kotlin.apk
-            OneVPN-Kotlin.apk.sha256
+            OneVPN.apk
+            OneVPN.apk.sha256
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" OneVPN.apk OneVPN.apk.sha256 --clobber
+          else
+            gh release create "$TAG" OneVPN.apk OneVPN.apk.sha256 \
+              --title "OneVPN $TAG" \
+              --generate-notes
+          fi

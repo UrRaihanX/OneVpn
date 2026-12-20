@@ -5,17 +5,19 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,25 +27,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
-import androidx.activity.result.ActivityResult
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
-import com.urraihanx.onevpn.system.AppLock
+import androidx.core.content.ContextCompat
 import com.urraihanx.onevpn.system.Feedback
 import com.urraihanx.onevpn.system.UpdateResult
-import com.urraihanx.onevpn.ui.LocalHaptic
-import com.urraihanx.onevpn.ui.LockScreen
-import com.urraihanx.onevpn.ui.Onboarding
-import com.urraihanx.onevpn.ui.SplashOverlay
-import com.urraihanx.onevpn.ui.MainViewModel
-import com.urraihanx.onevpn.ui.SettingsViewModel
-import com.urraihanx.onevpn.ui.UpdateDialog
-import com.urraihanx.onevpn.vpn.Stage
 import com.urraihanx.onevpn.ui.AppRoot
+import com.urraihanx.onevpn.ui.LocalHaptic
+import com.urraihanx.onevpn.ui.MainViewModel
+import com.urraihanx.onevpn.ui.Onboarding
 import com.urraihanx.onevpn.ui.OneVpnTheme
+import com.urraihanx.onevpn.ui.SettingsViewModel
+import com.urraihanx.onevpn.ui.SplashOverlay
+import com.urraihanx.onevpn.ui.UpdateDialog
 import com.urraihanx.onevpn.ui.isDarkTheme
 import com.urraihanx.onevpn.ui.paletteFor
+import com.urraihanx.onevpn.vpn.Stage
 
 class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -51,8 +49,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val app = application as OneVpnApp
-        AppLock.init(app, app.settings.current.appLockEnabled)
         // Cold start only; a language change recreates the Activity with a saved state and must not reconnect.
         if (savedInstanceState == null) viewModel.onAppLaunched()
         setContent {
@@ -72,7 +68,6 @@ class MainActivity : AppCompatActivity() {
                 onDispose { }
             }
 
-            val locked by AppLock.locked.collectAsState()
             val view = LocalView.current
             // Decided once per launch, so the intro cannot vanish mid-way when settings change under it.
             var showIntro by rememberSaveable { mutableStateOf(!prefs.onboardingDone) }
@@ -80,13 +75,13 @@ class MainActivity : AppCompatActivity() {
             OneVpnTheme(palette, prefs.animations) {
                 CompositionLocalProvider(LocalHaptic provides { Feedback.tap(view, prefs.haptics) }) {
                     Box(Modifier.fillMaxSize()) {
-                        when {
-                            locked && prefs.appLockEnabled -> LockScreen(prefs)
-                            showIntro -> Onboarding(onDone = {
+                        if (showIntro) {
+                            Onboarding(onDone = {
                                 viewModel.finishOnboarding()
                                 showIntro = false
                             })
-                            else -> Host(viewModel)
+                        } else {
+                            Host(viewModel)
                         }
                         if (!splashDone) SplashOverlay(onFinished = { splashDone = true })
                     }
@@ -97,23 +92,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        AppLock.onActivityStarted()
         (application as OneVpnApp).controller.appInForeground = true
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if ((application as OneVpnApp).settings.current.appLockEnabled) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
-        AppLock.onActivityResumed()
     }
 
     override fun onStop() {
         (application as OneVpnApp).controller.appInForeground = false
-        AppLock.onActivityStopped((application as OneVpnApp).settings.current.appLockEnabled)
         super.onStop()
     }
 
@@ -138,14 +121,12 @@ class MainActivity : AppCompatActivity() {
                 != PackageManager.PERMISSION_GRANTED
             ) {
                 asked = true
-                AppLock.expectReturn()
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
 
         LaunchedEffect(controller) {
             controller.permissionRequests.collect {
-                AppLock.expectReturn()
                 vpnPermission.launch(it)
             }
         }
@@ -181,18 +162,13 @@ class MainActivity : AppCompatActivity() {
         val vpn by controller.state.collectAsState()
         val list by vm.list.collectAsState()
         val prefs by vm.prefs.collectAsState()
-        val history by vm.history.collectAsState()
         AppRoot(
             vpn = vpn,
             list = list,
             prefs = prefs,
-            history = history,
             vm = vm,
             sv = settingsViewModel,
-            onImport = {
-                AppLock.expectReturn()
-                importPicker.launch(arrayOf("*/*"))
-            },
+            onImport = { importPicker.launch(arrayOf("*/*")) },
         )
     }
 }

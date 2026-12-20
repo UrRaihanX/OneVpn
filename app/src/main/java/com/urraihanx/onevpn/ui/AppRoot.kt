@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.urraihanx.onevpn.data.Prefs
-import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.vpn.VpnUiState
 
 private enum class Tab(@StringRes val label: Int, val icon: ImageVector) {
@@ -62,7 +61,6 @@ fun AppRoot(
     vpn: VpnUiState,
     list: ListState,
     prefs: Prefs,
-    history: List<SessionRecord>,
     vm: MainViewModel,
     sv: SettingsViewModel,
     onImport: () -> Unit,
@@ -155,7 +153,7 @@ fun AppRoot(
             when (Tab.entries[current]) {
                 Tab.HOME -> HomeScreen(vpn, list, prefs, vm, onOpenServers = { tab = Tab.LOCATIONS.ordinal })
                 Tab.LOCATIONS -> LocationsScreen(vpn, list, prefs, vm, onConnected = { tab = Tab.HOME.ordinal })
-                Tab.ACTIVITY -> ActivityScreen(vpn, history, vm)
+                Tab.ACTIVITY -> ActivityScreen(vpn, vm)
                 Tab.SETTINGS -> SettingsScreen(
                     page = settingsPage,
                     onPage = { settingsPage = it },

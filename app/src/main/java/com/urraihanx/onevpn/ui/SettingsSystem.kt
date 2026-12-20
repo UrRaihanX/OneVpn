@@ -58,7 +58,6 @@ import com.urraihanx.onevpn.data.AppLanguage
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ThemeMode
-import com.urraihanx.onevpn.system.AppLock
 import com.urraihanx.onevpn.system.LogExport
 import com.urraihanx.onevpn.system.UpdateDownloadState
 import com.urraihanx.onevpn.system.UpdateResult
@@ -103,7 +102,7 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownlo
             if (update.notes.isNotBlank()) "\n\n" + update.notes else "",
         confirmLabel = stringResource(R.string.update_download),
         onConfirm = {
-            if (update.sha256 != null) {
+            if (update.sha256 != null && update.downloadUrl.contains("/releases/download/")) {
                 onDownload()
             } else {
                 ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
@@ -148,11 +147,11 @@ fun LogsPage(onBack: () -> Unit) {
                 border = BorderStroke(1.dp, Ov.line),
             ) { Text(stringResource(R.string.logs_copy), color = Ov.text) }
             OutlinedButton(
-                onClick = { AppLock.expectReturn(); save.launch(LogExport.fileName()) },
+                onClick = { save.launch(LogExport.fileName()) },
                 border = BorderStroke(1.dp, Ov.line),
             ) { Text(stringResource(R.string.logs_save), color = Ov.text) }
             OutlinedButton(
-                onClick = { AppLock.expectReturn(); ctx.startActivity(LogExport.shareIntent(ctx)) },
+                onClick = { ctx.startActivity(LogExport.shareIntent(ctx)) },
                 border = BorderStroke(1.dp, Ov.line),
             ) { Text(stringResource(R.string.logs_share), color = Ov.text) }
             OutlinedButton(
@@ -294,7 +293,7 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                     onClick = {
                         val available = update as? UpdateResult.Available
                         if (available != null && download == UpdateDownloadState.Idle) {
-                            if (available.sha256 != null) {
+                            if (available.sha256 != null && available.downloadUrl.contains("/releases/download/")) {
                                 vm.downloadUpdate(available)
                             } else {
                                 ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(available.pageUrl)))
@@ -384,7 +383,14 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         stringResource(R.string.retry),
                     ) {
                         vm.resetUpdateDownload()
-                        (update as? UpdateResult.Available)?.let(vm::downloadUpdate)
+                        val available = update as? UpdateResult.Available
+                        if (available != null) {
+                            if (available.sha256 != null && available.downloadUrl.contains("/releases/download/")) {
+                                vm.downloadUpdate(available)
+                            } else {
+                                ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(available.pageUrl)))
+                            }
+                        }
                     }
                 }
             }

@@ -19,11 +19,7 @@ object DeviceState {
     fun isIgnoringBatteryOptimizations(context: Context): Boolean =
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
-    /** The one-tap system dialog. It needs REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, declared in the manifest. */
-    fun batteryRequestIntent(context: Context): Intent =
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
-
-    /** Fallback list screen, for phones that refuse the one-tap dialog. */
+    /** Opens the system battery optimization settings screen. */
     fun batteryListIntent(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
 
     fun vpnSettingsIntent(): Intent = Intent(Settings.ACTION_VPN_SETTINGS)
@@ -41,12 +37,6 @@ object DeviceState {
         return androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun locationGranted(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-    fun backgroundLocationGranted(context: Context): Boolean =
-        Build.VERSION.SDK_INT < 29 ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     // ---- Quick Settings tile ----------------------------------------------
 

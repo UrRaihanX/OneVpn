@@ -489,5 +489,8 @@
     <string name="leak_dns_active">সক্রিয় DNS:</string>
     <string name="leak_ipv6_label">IPv6 লিক প্রোটেকশন:</string>
     <string name="leak_ipv6_blocked">ব্লকড</string>
+    <string name="leak_ipv6_exposed">উন্মুক্ত (%1$s)</string>
+    <string name="battery_status_unrestricted">আনরেস্ট্রিক্টেড</string>
+    <string name="battery_status_optimized">অপ্টিমাইজড</string>
     <string name="leak_run_test">IP ও DNS টেস্ট চালান</string>
 </resources>

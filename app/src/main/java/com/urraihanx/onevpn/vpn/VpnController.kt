@@ -7,9 +7,7 @@ import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ServerPicker
-import com.urraihanx.onevpn.data.HistoryStore
 import com.urraihanx.onevpn.data.Server
-import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.data.ServerRepository
 import com.urraihanx.onevpn.data.Settings
 import com.urraihanx.onevpn.data.VpnType
@@ -56,7 +54,6 @@ class VpnController(
     private val app: Context,
     private val repo: ServerRepository,
     private val settings: Settings,
-    private val history: HistoryStore,
     private val scope: CoroutineScope,
     private val picker: ServerPicker,
 ) {
@@ -391,24 +388,9 @@ class VpnController(
                 cancelTimeout()
                 val wasConnected = prev.stage == Stage.CONNECTED
                 val lasted = if (connectedAt > 0) System.currentTimeMillis() - connectedAt else 0L
-                val startedAt = connectedAt
                 connectedAt = 0L
                 if (lasted >= STABLE_SESSION_MS) autoRetries = 0
                 val server = prev.server
-                if (wasConnected && server != null && lasted >= MIN_RECORDED_MS) {
-                    history.add(
-                        SessionRecord(
-                            serverName = server.name,
-                            country = server.country,
-                            flag = server.flag,
-                            type = server.type,
-                            startedAtMs = startedAt,
-                            durationSec = lasted / 1000,
-                            bytesIn = prev.bytesIn,
-                            bytesOut = prev.bytesOut,
-                        ),
-                    )
-                }
                 if (engine === wireGuard) StatusService.stop(app)
                 active = null
                 _state.update { it.reset(keepError = true, keepServer = true) }
@@ -542,7 +524,6 @@ class VpnController(
         const val MAX_AUTO_RETRIES = 1
         const val MAX_FAILOVER_ATTEMPTS = 1
         const val STABLE_SESSION_MS = 120_000L
-        const val MIN_RECORDED_MS = 3_000L
         const val HISTORY_LEN = 60
     }
 }
