@@ -28,10 +28,33 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
 
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build release APK
+        env:
+          KEYSTORE_FILE: ${{ steps.keystore.outputs.path }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease --stacktrace --no-daemon
 
-      - name: Locate APK
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Locate APK, verify signature & generate SHA-256
         id: apk
         run: |
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
@@ -40,24 +63,34 @@ jobs:
             exit 1
           fi
           cp "$APK" OneVPN-Kotlin.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs OneVPN-Kotlin.apk
+          fi
+          SHA256=$(sha256sum OneVPN-Kotlin.apk | awk '{print $1}')
+          echo "$SHA256  OneVPN-Kotlin.apk" > OneVPN-Kotlin.apk.sha256
           echo "path=OneVPN-Kotlin.apk" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
 
-      - name: Print APK size
+      - name: Print APK summary
         run: |
           BYTES=$(stat -c%s OneVPN-Kotlin.apk)
           MB=$(awk -v b="$BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
           {
             echo "## OneVPN Kotlin APK"
             echo ""
-            echo "| File | Size |"
-            echo "| --- | --- |"
-            echo "| OneVPN-Kotlin.apk | **${MB} MB** (${BYTES} bytes) |"
+            echo "| File | Size | Signing | SHA-256 |"
+            echo "| --- | --- | --- | --- |"
+            echo "| OneVPN-Kotlin.apk | **${MB} MB** (${BYTES} bytes) | `${{ steps.keystore.outputs.mode }}` | `${{ steps.apk.outputs.sha256 }}` |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "APK size: ${MB} MB"
+          echo "SHA256: ${{ steps.apk.outputs.sha256 }}"
 
-      - name: Upload APK
+      - name: Upload APK and SHA-256
         uses: actions/upload-artifact@v4
         with:
           name: OneVPN-Kotlin-APK
-          path: OneVPN-Kotlin.apk
+          path: |
+            OneVPN-Kotlin.apk
+            OneVPN-Kotlin.apk.sha256
           if-no-files-found: error
