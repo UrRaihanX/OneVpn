@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
+import com.urraihanx.onevpn.data.LeakTestResult
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.SessionRecord
@@ -96,7 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
     val list: StateFlow<ListState> = _list.asStateFlow()
 
+    private val _leakTest = MutableStateFlow(LeakTestResult())
+    val leakTest: StateFlow<LeakTestResult> = _leakTest.asStateFlow()
+
     private var pingJob: Job? = null
+    private var leakJob: Job? = null
 
     init {
         // Auto-Refresh off: only fetch when there is nothing to show yet.
@@ -227,6 +232,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onCacheCleared() = _list.update { it.copy(servers = emptyList()) }
 
     fun clearHistory() = oneVpn.history.clear()
+
+    fun runLeakTest() {
+        leakJob?.cancel()
+        _leakTest.update { it.copy(checking = true, error = null) }
+        leakJob = viewModelScope.launch {
+            _leakTest.value = oneVpn.leakChecker.run()
+        }
+    }
 
     private companion object {
         const val PING_BATCH = 4

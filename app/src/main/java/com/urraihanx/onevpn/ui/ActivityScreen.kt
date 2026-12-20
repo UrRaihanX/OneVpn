@@ -11,21 +11,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,37 +41,48 @@ import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.SessionRecord
 import com.urraihanx.onevpn.vpn.VpnUiState
 import kotlinx.coroutines.delay
-import java.text.DateFormat
-import java.util.Date
 
 @Composable
 fun ActivityScreen(
     vpn: VpnUiState,
-    history: List<SessionRecord>,
+    @Suppress("UNUSED_PARAMETER") history: List<SessionRecord>,
     vm: MainViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val leak by vm.leakTest.collectAsState()
+    val prefs by vm.prefs.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
     LaunchedEffect(vpn.isConnected, vpn.connectedAtMs) {
         while (vpn.isConnected) {
             now = System.currentTimeMillis()
             delay(1000)
         }
     }
-    val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
+
+    // Automatically refresh IP & DNS check on open and whenever VPN connection state flips.
+    LaunchedEffect(vpn.isConnected) {
+        vm.runLeakTest()
+    }
+
+    val expectedDns = prefs.effectiveDns()
+    val dnsProtected = vpn.isConnected && (
+        leak.dnsServers.isEmpty() ||
+            expectedDns.isEmpty() ||
+            leak.dnsServers.any { it in expectedDns }
+        )
 
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Space.xxl),
-        verticalArrangement = Arrangement.spacedBy(Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         item {
             Text(
                 stringResource(R.string.activity_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = Ov.text,
-                modifier = Modifier.padding(start = Space.gutter, end = Space.gutter, top = Space.md, bottom = Space.sm),
+                modifier = Modifier.padding(start = Space.gutter, end = Space.gutter, top = Space.md, bottom = Space.xs),
             )
         }
 
@@ -110,99 +125,158 @@ fun ActivityScreen(
             }
         }
 
-        if (history.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier
-                        .padding(horizontal = Space.lg)
-                        .fillMaxWidth()
-                        .clip(OvShape.lg)
-                        .background(Ov.surface)
-                        .border(1.dp, Ov.line, OvShape.lg)
-                        .padding(Space.lg),
-                ) {
-                    StatBlock(stringResource(R.string.activity_sessions), history.size.toString(), Modifier.weight(1f))
-                    StatBlock(stringResource(R.string.activity_total_time), formatDuration(history.sumOf { it.durationSec }), Modifier.weight(1.3f))
-                    StatBlock(stringResource(R.string.activity_data), formatBytes(history.sumOf { it.bytesIn + it.bytesOut }), Modifier.weight(1.2f))
-                }
-            }
-            item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = Space.gutter, end = Space.sm, top = Space.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        // IP & Location Card
+        item {
+            Column(
+                Modifier
+                    .padding(horizontal = Space.lg)
+                    .fillMaxWidth()
+                    .clip(OvShape.xl)
+                    .background(Ov.surface)
+                    .border(
+                        1.dp,
+                        if (vpn.isConnected) Ov.emerald.copy(alpha = Tint.border) else Ov.line,
+                        OvShape.xl,
+                    )
+                    .padding(Space.lg),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Public,
+                        contentDescription = null,
+                        tint = if (vpn.isConnected) Ov.emerald else Ov.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(Space.sm))
                     Text(
-                        stringResource(R.string.history),
+                        stringResource(R.string.leak_ip_title),
                         color = Ov.text,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { confirmClear = true }) {
-                        Text(stringResource(R.string.clear), color = Ov.accent, style = MaterialTheme.typography.labelLarge)
+                    StatusPill(
+                        stringResource(if (vpn.isConnected) R.string.leak_status_protected else R.string.leak_status_exposed),
+                        if (vpn.isConnected) Ov.emerald else Ov.amber,
+                    )
+                }
+                Spacer(Modifier.height(Space.md))
+                if (leak.checking && leak.publicIp.isEmpty()) {
+                    Text(stringResource(R.string.leak_checking), color = Ov.dim, style = MaterialTheme.typography.bodyMedium)
+                } else if (leak.error != null && leak.publicIp.isEmpty()) {
+                    Text(stringResource(R.string.leak_error), color = Ov.alert, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(
+                        leak.publicIp.ifEmpty { "—" },
+                        color = Ov.text,
+                        style = OvType.numericMedium,
+                    )
+                    if (leak.location.isNotBlank()) {
+                        Spacer(Modifier.height(Space.xs))
+                        LeakMetaRow(stringResource(R.string.leak_location), leak.location)
+                    }
+                    if (leak.isp.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        LeakMetaRow(stringResource(R.string.leak_isp), leak.isp)
                     }
                 }
             }
-            items(history, key = { it.startedAtMs }) { r ->
-                Row(
-                    Modifier
-                        .padding(horizontal = Space.lg)
-                        .fillMaxWidth()
-                        .clip(OvShape.lg)
-                        .background(Ov.surface)
-                        .border(1.dp, Ov.line, OvShape.lg)
-                        .padding(Space.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FlagBox(r.flag, size = 40.dp)
-                    Spacer(Modifier.width(Space.md))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            r.country.ifEmpty { r.serverName },
-                            color = Ov.text,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            dateFormat.format(Date(r.startedAtMs)) + ", " + r.type,
-                            color = Ov.dim,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+        }
+
+        // DNS Leak Test Card
+        item {
+            Column(
+                Modifier
+                    .padding(horizontal = Space.lg)
+                    .fillMaxWidth()
+                    .clip(OvShape.xl)
+                    .background(Ov.surface)
+                    .border(1.dp, Ov.line, OvShape.xl)
+                    .padding(Space.lg),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Dns,
+                        contentDescription = null,
+                        tint = Ov.accent,
+                        modifier = Modifier.size(22.dp),
+                    )
                     Spacer(Modifier.width(Space.sm))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(formatDuration(r.durationSec), color = Ov.text, style = OvType.numericSmall)
-                        Text(
-                            formatBytes(r.bytesIn + r.bytesOut),
-                            color = Ov.dim,
-                            style = OvType.numericSmall,
-                        )
-                    }
+                    Text(
+                        stringResource(R.string.leak_dns_title),
+                        color = Ov.text,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusPill(
+                        stringResource(
+                            when {
+                                !vpn.isConnected -> R.string.leak_status_vpn_off
+                                dnsProtected -> R.string.leak_dns_safe
+                                else -> R.string.leak_dns_warning
+                            },
+                        ),
+                        when {
+                            !vpn.isConnected -> Ov.amber
+                            dnsProtected -> Ov.emerald
+                            else -> Ov.alert
+                        },
+                    )
                 }
-            }
-        } else if (!vpn.isConnected) {
-            item {
-                EmptyState(
-                    icon = Icons.Filled.Timeline,
-                    title = stringResource(R.string.activity_empty_title),
-                    body = stringResource(R.string.activity_empty_body),
+                Spacer(Modifier.height(Space.md))
+                val shownDns = when {
+                    leak.dnsServers.isNotEmpty() -> leak.dnsServers.joinToString("  ·  ")
+                    expectedDns.isNotEmpty() && vpn.isConnected -> expectedDns.joinToString("  ·  ")
+                    else -> "—"
+                }
+                LeakMetaRow(stringResource(R.string.leak_dns_active), shownDns)
+                Spacer(Modifier.height(4.dp))
+                LeakMetaRow(
+                    stringResource(R.string.leak_ipv6_label),
+                    stringResource(if (prefs.blockIpv6) R.string.leak_ipv6_blocked else R.string.off),
                 )
             }
         }
-    }
 
-    if (confirmClear) {
-        ConfirmDialog(
-            title = stringResource(R.string.clear_history),
-            message = stringResource(R.string.clear_history_confirm),
-            confirmLabel = stringResource(R.string.clear),
-            destructive = true,
-            onConfirm = vm::clearHistory,
-            onDismiss = { confirmClear = false },
+        // Run Test Button
+        item {
+            Button(
+                onClick = vm::runLeakTest,
+                enabled = !leak.checking,
+                shape = OvShape.md,
+                colors = ButtonDefaults.buttonColors(containerColor = Ov.accent, contentColor = Ov.onAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Space.lg)
+                    .height(48.dp),
+            ) {
+                if (leak.checking) {
+                    CircularProgressIndicator(
+                        color = Ov.onAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Space.sm))
+                    Text(stringResource(R.string.leak_run_test), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeakMetaRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.width(Space.sm))
+        Text(
+            value,
+            color = Ov.dim,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }

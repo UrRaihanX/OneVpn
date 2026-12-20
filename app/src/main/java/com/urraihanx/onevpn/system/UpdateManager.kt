@@ -190,12 +190,15 @@ class UpdateManager(
     private val _result = MutableStateFlow<UpdateResult>(UpdateResult.Idle)
     val result: StateFlow<UpdateResult> = _result.asStateFlow()
 
+    private val _dialogVisible = MutableStateFlow(false)
+    val dialogVisible: StateFlow<Boolean> = _dialogVisible.asStateFlow()
+
     /** The automatic check only opens a dialog once per found version. */
     private var announced: String? = null
 
     fun dismiss() {
         (_result.value as? UpdateResult.Available)?.let { announced = it.version }
-        _result.value = UpdateResult.Idle
+        _dialogVisible.value = false
     }
 
     /** True when a not-yet-announced update should be shown as a dialog. */
@@ -215,6 +218,37 @@ class UpdateManager(
         val outcome = withContext(Dispatchers.IO) { fetch() }
         if (outcome !is UpdateResult.Failed) settings.update { it.copy(lastUpdateCheckMillis = System.currentTimeMillis()) }
         _result.value = if (silent && outcome !is UpdateResult.Available) UpdateResult.Idle else outcome
+        if (outcome is UpdateResult.Available && outcome.version != announced) {
+            _dialogVisible.value = true
+        }
+    }
+
+    private fun fetchViaWebFallback(): UpdateResult? {
+        val request = Request.Builder()
+            .url(RELEASES_LATEST_WEB)
+            .header("User-Agent", "OneVPN/${BuildConfig.VERSION_NAME}")
+            .build()
+        return runCatching {
+            client.newCall(request).execute().use { r ->
+                if (r.code == 404) return@use UpdateResult.NoRelease
+                if (!r.isSuccessful) return@use null
+                val finalUrl = r.request.url.toString()
+                if (!finalUrl.contains("/releases/tag/")) return@use UpdateResult.NoRelease
+                val tag = finalUrl.substringAfter("/releases/tag/")
+                    .substringBefore("?")
+                    .substringBefore("#")
+                    .trim()
+                if (tag.isEmpty()) return@use UpdateResult.NoRelease
+                if (!isNewer(tag, BuildConfig.VERSION_NAME)) return@use UpdateResult.UpToDate
+                UpdateResult.Available(
+                    version = tag.removePrefix("v").removePrefix("V"),
+                    notes = "",
+                    sha256 = null,
+                    downloadUrl = finalUrl,
+                    pageUrl = finalUrl,
+                )
+            }
+        }.getOrNull()
     }
 
     private fun fetch(): UpdateResult {
@@ -226,6 +260,9 @@ class UpdateManager(
         return try {
             client.newCall(request).execute().use { r ->
                 if (r.code == 404) return UpdateResult.NoRelease
+                if (r.code == 403 || r.code == 429) {
+                    return fetchViaWebFallback() ?: UpdateResult.Failed("Rate limit reached. Try again later.")
+                }
                 if (!r.isSuccessful) return UpdateResult.Failed("HTTP ${r.code}")
                 val root = Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject
                 if (root["draft"]?.jsonPrimitive?.content == "true") return UpdateResult.NoRelease
@@ -271,6 +308,7 @@ class UpdateManager(
         private const val DAY_MS = 24L * 60 * 60 * 1000
         const val RELEASES_URL = "https://api.github.com/repos/UrRaihanX/OneVpn/releases/latest"
         const val RELEASES_PAGE = "https://github.com/UrRaihanX/OneVpn/releases"
+        const val RELEASES_LATEST_WEB = "https://github.com/UrRaihanX/OneVpn/releases/latest"
 
         /** Numeric dotted-version compare. "v2.1.0" > "2.0.0". Pre-release suffixes are ignored. */
         fun isNewer(remote: String, local: String): Boolean {

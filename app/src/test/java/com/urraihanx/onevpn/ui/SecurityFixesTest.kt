@@ -63,7 +63,7 @@ class SecurityFixesTest {
         assertFalse(sanitized.contains("BF-CBC"))
         assertFalse(sanitized.contains("DES-EDE3-CBC"))
         assertFalse(sanitized.contains("cipher none"))
-        assertTrue(sanitized.contains("data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC"))
+        assertTrue(sanitized.contains("data-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC"))
     }
 
     @Test

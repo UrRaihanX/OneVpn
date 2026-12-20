@@ -167,8 +167,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         val update by settingsViewModel.update.collectAsState()
-        (update as? UpdateResult.Available)?.let { available ->
-            UpdateDialog(available, settingsViewModel::dismissUpdate) { settingsViewModel.downloadUpdate(available) }
+        val updateDialogVisible by settingsViewModel.updateDialogVisible.collectAsState()
+        if (updateDialogVisible) {
+            (update as? UpdateResult.Available)?.let { available ->
+                UpdateDialog(available, settingsViewModel::dismissUpdate) { settingsViewModel.downloadUpdate(available) }
+            }
         }
 
         val importPicker = rememberLauncherForActivityResult(

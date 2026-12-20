@@ -471,4 +471,23 @@
     <string name="set_tools">Tools</string>
     <string name="set_logs_viewer">Logs Viewer</string>
     <string name="set_check_updates">Check for Updates</string>
+
+    <!-- Proxy TCP-only warning & IP/DNS Leak Test -->
+    <string name="proxy_tcp_only_note">Proxy applies to OpenVPN TCP connections only (not UDP or WireGuard).</string>
+    <string name="msg_proxy_saved_tcp">Proxy saved (applies to OpenVPN TCP only).</string>
+    <string name="leak_ip_title">Public IP Check</string>
+    <string name="leak_dns_title">DNS Leak Test</string>
+    <string name="leak_status_protected">Protected</string>
+    <string name="leak_status_exposed">Exposed</string>
+    <string name="leak_status_vpn_off">VPN Off</string>
+    <string name="leak_dns_safe">No Leak</string>
+    <string name="leak_dns_warning">Check DNS</string>
+    <string name="leak_checking">Checking IP &amp; DNS…</string>
+    <string name="leak_error">Could not check IP. Try again.</string>
+    <string name="leak_location">Location:</string>
+    <string name="leak_isp">ISP:</string>
+    <string name="leak_dns_active">Active DNS:</string>
+    <string name="leak_ipv6_label">IPv6 Leak Protection:</string>
+    <string name="leak_ipv6_blocked">Blocked</string>
+    <string name="leak_run_test">Run IP &amp; DNS Test</string>
 </resources>

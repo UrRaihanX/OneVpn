@@ -3,6 +3,7 @@ package com.urraihanx.onevpn
 import android.app.Application
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.HistoryStore
+import com.urraihanx.onevpn.data.LeakChecker
 import com.urraihanx.onevpn.data.ServerPicker
 import com.urraihanx.onevpn.data.ServerRepository
 import com.urraihanx.onevpn.data.Settings
@@ -31,6 +32,8 @@ class OneVpnApp : Application() {
         private set
     lateinit var updates: UpdateManager
         private set
+    lateinit var leakChecker: LeakChecker
+        private set
     lateinit var networkWatcher: NetworkWatcher
         private set
 
@@ -49,6 +52,7 @@ class OneVpnApp : Application() {
         picker = ServerPicker(repository, settings)
         controller = VpnController(this, repository, settings, history, appScope, picker)
         updates = UpdateManager(this, http, settings)
+        leakChecker = LeakChecker(this, http)
         networkWatcher = NetworkWatcher(this, settings, controller)
         networkWatcher.start()
 

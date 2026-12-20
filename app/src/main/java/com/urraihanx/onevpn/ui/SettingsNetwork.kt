@@ -19,11 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -58,76 +59,6 @@ import com.urraihanx.onevpn.data.DNS_OFF
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.ProxyType
 import com.urraihanx.onevpn.data.SplitMode
-
-// ---- 3. network and routing ------------------------------------------------
-
-@Composable
-fun NetworkPage(prefs: Prefs, vm: SettingsViewModel, onPage: (SettingsPage) -> Unit, onBack: () -> Unit) {
-    val pending by vm.pendingReconnect.collectAsState()
-    var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader(stringResource(R.string.sec_network), onBack)
-        ReconnectBanner(pending, vm::reconnectNow)
-
-        Panel(Modifier.padding(top = Space.sm)) {
-            NavRow(Icons.AutoMirrored.Filled.CallSplit, stringResource(R.string.split_title), splitSummary(prefs)) { onPage(SettingsPage.SPLIT) }
-            RowDivider()
-            NavRow(Icons.Filled.VpnKey, stringResource(R.string.proxy_title), proxySummary(prefs)) { onPage(SettingsPage.PROXY) }
-        }
-
-        SectionLabel(stringResource(R.string.group_routing))
-        Panel {
-            SwitchRow(
-                stringResource(R.string.allow_lan),
-                stringResource(R.string.allow_lan_desc),
-                prefs.allowLan,
-                onChange = vm::setAllowLan,
-            )
-        }
-        Hint(stringResource(R.string.routing_hint))
-
-        CollapsibleSection(stringResource(R.string.advanced_settings), startExpanded = prefs.mtu != 0) {
-            ValueRow(
-                stringResource(R.string.mtu_title),
-                if (prefs.mtu == 0) stringResource(R.string.mtu_auto) else "${prefs.mtu}",
-            ) { dialog = "mtu" }
-        }
-        Spacer(Modifier.height(Space.xxl))
-    }
-
-    if (dialog == "mtu") MtuDialog(prefs.mtu, onSave = vm::setMtu, onDismiss = { dialog = null })
-}
-
-@Composable
-private fun splitSummary(p: Prefs): String = when {
-    p.splitMode == SplitMode.OFF -> stringResource(R.string.off)
-    p.splitApps.isEmpty() -> stringResource(R.string.split_pick_apps, splitModeLabel(p.splitMode))
-    else -> stringResource(R.string.split_apps_count, splitModeLabel(p.splitMode), p.splitApps.size)
-}
-
-@Composable
-private fun splitModeLabel(m: SplitMode): String = stringResource(
-    when (m) {
-        SplitMode.OFF -> R.string.off
-        SplitMode.BYPASS -> R.string.split_bypass
-        SplitMode.ONLY -> R.string.split_only
-    },
-)
-
-@Composable
-fun dnsSummary(p: Prefs): String = when (p.dnsMode) {
-    DNS_OFF -> stringResource(R.string.dns_summary_off)
-    DNS_CUSTOM -> p.dnsServers().joinToString(", ").ifEmpty { stringResource(R.string.dns_custom_unset) }
-    else -> p.dnsMode.replaceFirstChar { it.uppercase() } + " · " + ConfigTools.dnsPresets[p.dnsMode].orEmpty().joinToString(", ")
-}
-
-@Composable
-private fun proxySummary(p: Prefs): String = when {
-    p.proxyType == ProxyType.NONE -> stringResource(R.string.proxy_none)
-    !p.proxyConfigured() -> stringResource(R.string.proxy_incomplete)
-    else -> "${p.proxyType.name} · ${p.proxyHost}:${p.proxyPort}"
-}
 
 // ---- custom DNS ------------------------------------------------------------
 
@@ -288,6 +219,27 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
+            }
+        }
+
+        Reveal(type != ProxyType.NONE) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Space.lg, end = Space.lg, top = Space.md)
+                    .clip(OvShape.md)
+                    .background(Ov.amber.copy(alpha = 0.10f))
+                    .border(1.dp, Ov.amber.copy(alpha = 0.35f), OvShape.md)
+                    .padding(horizontal = Space.md, vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Info, contentDescription = null, tint = Ov.amber, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(Space.sm))
+                Text(
+                    stringResource(R.string.proxy_tcp_only_note),
+                    color = Ov.text,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
 

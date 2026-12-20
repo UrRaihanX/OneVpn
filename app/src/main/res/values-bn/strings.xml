@@ -471,4 +471,23 @@
     <string name="set_tools">টুলস</string>
     <string name="set_logs_viewer">লগ ভিউয়ার</string>
     <string name="set_check_updates">আপডেট চেক করুন</string>
+
+    <!-- Proxy TCP-only warning & IP/DNS Leak Test -->
+    <string name="proxy_tcp_only_note">প্রক্সি শুধুমাত্র OpenVPN TCP কানেকশনে কাজ করে (UDP বা WireGuard-এ নয়)।</string>
+    <string name="msg_proxy_saved_tcp">প্রক্সি সেভ হয়েছে (শুধু OpenVPN TCP-তে কাজ করবে)।</string>
+    <string name="leak_ip_title">পাবলিক IP চেক</string>
+    <string name="leak_dns_title">DNS লিক টেস্ট</string>
+    <string name="leak_status_protected">সুরক্ষিত</string>
+    <string name="leak_status_exposed">অনিরাপদ</string>
+    <string name="leak_status_vpn_off">VPN বন্ধ</string>
+    <string name="leak_dns_safe">লিক নেই</string>
+    <string name="leak_dns_warning">DNS চেক করুন</string>
+    <string name="leak_checking">IP ও DNS চেক করা হচ্ছে…</string>
+    <string name="leak_error">IP চেক করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="leak_location">লোকেশন:</string>
+    <string name="leak_isp">ISP:</string>
+    <string name="leak_dns_active">সক্রিয় DNS:</string>
+    <string name="leak_ipv6_label">IPv6 লিক প্রোটেকশন:</string>
+    <string name="leak_ipv6_blocked">ব্লকড</string>
+    <string name="leak_run_test">IP ও DNS টেস্ট চালান</string>
 </resources>

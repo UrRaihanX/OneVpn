@@ -539,8 +539,8 @@ class VpnController(
     private companion object {
         const val TAG = "VpnController"
         const val NETWORK_SETTLE_MS = 2_500L
-        const val MAX_AUTO_RETRIES = 3
-        const val MAX_FAILOVER_ATTEMPTS = 2
+        const val MAX_AUTO_RETRIES = 1
+        const val MAX_FAILOVER_ATTEMPTS = 1
         const val STABLE_SESSION_MS = 120_000L
         const val MIN_RECORDED_MS = 3_000L
         const val HISTORY_LEN = 60

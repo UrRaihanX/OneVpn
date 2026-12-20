@@ -70,6 +70,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val prefs: StateFlow<Prefs> = settings.prefs
     val update: StateFlow<UpdateResult> = oneVpn.updates.result
+    val updateDialogVisible: StateFlow<Boolean> = oneVpn.updates.dialogVisible
     val updateDownload: StateFlow<UpdateDownloadState> = oneVpn.updates.download
 
     /** Finished sessions, for the usage totals on the Data & Storage page. */
@@ -247,7 +248,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
-        say(R.string.msg_proxy_saved)
+        say(if (type == ProxyType.NONE) R.string.msg_proxy_saved else R.string.msg_proxy_saved_tcp)
     }
 
     /** Lists launchable apps (without this one) for the split tunneling picker. */
