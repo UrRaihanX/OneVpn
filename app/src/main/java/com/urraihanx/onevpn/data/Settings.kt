@@ -240,8 +240,8 @@ class Settings(context: Context) {
             .putString("proxy_type", p.proxyType.name)
             .putString("proxy_host", p.proxyHost)
             .putInt("proxy_port", p.proxyPort)
-            .putString("proxy_user", SecureStore.encrypt(p.proxyUser))
-            .putString("proxy_pass", SecureStore.encrypt(p.proxyPass))
+            .putString("proxy_user", runCatching { SecureStore.encrypt(p.proxyUser) }.getOrDefault(""))
+            .putString("proxy_pass", runCatching { SecureStore.encrypt(p.proxyPass) }.getOrDefault(""))
 
             .putBoolean("live_speed", p.liveSpeedNotification)
             .putBoolean("status_alerts", p.statusAlerts)
