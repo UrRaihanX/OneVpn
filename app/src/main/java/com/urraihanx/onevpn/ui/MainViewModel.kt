@@ -146,7 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- ping and Smart Fastest ------------------------------------------
 
-    /** TCP-pings every server in batches of 4 and stores the result in the list. */
+    /** TCP-pings every server in batches of 4 and stores the result in the list and cache. */
     fun pingAll() {
         if (pingJob?.isActive == true) return
         _list.update { it.copy(pinging = true) }
