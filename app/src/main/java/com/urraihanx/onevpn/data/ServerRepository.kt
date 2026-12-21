@@ -371,6 +371,25 @@ class ServerRepository(
         importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
     }
 
+    /** Persists updated latency measurements into the cached and imported server lists. */
+    suspend fun savePings(pings: Map<String, Int?>) = withContext(Dispatchers.IO) {
+        if (pings.isEmpty()) return@withContext
+        val cached = loadCached()
+        if (cached.isNotEmpty()) {
+            val updated = cached.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
+            runCatching {
+                cacheFile.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+            }
+        }
+        val imported = loadImported()
+        if (imported.isNotEmpty()) {
+            val updated = imported.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
+            runCatching {
+                importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+            }
+        }
+    }
+
     // ---- latency ----------------------------------------------------------
 
     /**
