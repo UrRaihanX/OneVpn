@@ -6,6 +6,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.FileProvider
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.R

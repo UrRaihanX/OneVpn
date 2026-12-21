@@ -2,6 +2,7 @@ package com.urraihanx.onevpn.data
 
 import com.urraihanx.onevpn.vpn.ProxyConfig
 import com.urraihanx.onevpn.vpn.TunnelOptions
+import java.util.Locale
 
 /** Pure helpers for .ovpn and WireGuard .conf text. No Android dependencies. */
 object ConfigTools {

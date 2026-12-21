@@ -93,32 +93,32 @@ class SecurityFixesTest {
     }
     @Test
     fun sanitizeOvpnStripsTabSeparatedAndUnknownInlineBlockPayloads() {
-        val raw = """
-            client
-            dev tun
-            proto udp
-            remote 203.0.113.10 1194
-            script-security\\t2
-            up\\t/bin/sh
-            <evil>
-            script-security 2
-            up /bin/sh
-            </evil>
-            route 0.0.0.0 0.0.0.0
-            dhcp-option DNS 1.2.3.4
-            auth none
-            config /etc/passwd
-            ca /data/local/tmp/ca.crt
-            <ca>
-            -----BEGIN CERTIFICATE-----
-            TEST-CERT
-            -----END CERTIFICATE-----
-            </ca>
-            cipher AES-256-CBC
-        """.trimIndent().replace("\\\\t", "\\t")
+        val raw = listOf(
+            "client",
+            "dev tun",
+            "proto udp",
+            "remote 203.0.113.10 1194",
+            "script-security\t2",
+            "up\t/bin/sh",
+            "<evil>",
+            "script-security 2",
+            "up /bin/sh",
+            "</evil>",
+            "route 0.0.0.0 0.0.0.0",
+            "dhcp-option DNS 1.2.3.4",
+            "auth none",
+            "config /etc/passwd",
+            "ca /data/local/tmp/ca.crt",
+            "<ca>",
+            "-----BEGIN CERTIFICATE-----",
+            "TEST-CERT",
+            "-----END CERTIFICATE-----",
+            "</ca>",
+            "cipher AES-256-CBC",
+        ).joinToString("\n")
         val sanitized = ConfigTools.sanitizeOvpn(raw)
         assertFalse(sanitized.contains("script-security"))
-        assertFalse(sanitized.contains("up\\t"))
+        assertFalse(sanitized.contains("up\t"))
         assertFalse(sanitized.contains("up /bin/sh"))
         assertFalse(sanitized.contains("<evil>"))
         assertFalse(sanitized.contains("route 0.0.0.0"))
