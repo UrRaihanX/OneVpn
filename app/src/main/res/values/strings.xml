@@ -117,7 +117,7 @@
     <string name="msg_imported">Imported %1$s (%2$s).</string>
     <string name="about_version">Version %1$s (%2$d)</string>
     <string name="privacy_title">Privacy policy</string>
-    <string name="privacy_body">OneVPN has no accounts, ads or analytics.\n\nOn your phone: your settings, favorites, session history, imported profiles and, if you turn it on, a salted hash of your app-lock PIN. Logs stay in memory and leave the phone only if you export or share them.\n\nOver the network: the server list and configs are downloaded from GitHub (UrRaihanX/OneVpnServer). The update check asks the GitHub Releases API for the latest version. Server tests send small probes to the servers in the list. Your VPN traffic goes to the server you connect to.\n\nThe app does not send your browsing data, Wi-Fi names or logs anywhere.</string>
+    <string name="privacy_body">OneVPN has no accounts, ads or analytics.\n\nOn your phone: your settings and imported VPN profiles. The OpenVPN engine may temporarily write log-cache files in the app cache while a session is active. Logs stay on the device unless you export or share them.\n\nNetwork services: the server list and configs are downloaded from GitHub (UrRaihanX/OneVpnServer). The update check asks the GitHub Releases API for the latest version. Server tests send small probes to servers in the list. Your VPN traffic goes to the server you connect to.\n\nIf you manually run the IP/DNS leak test, OneVPN contacts bash.ws, ipwho.is, api.ipify.org and api6.ipify.org. These third-party services may receive your public IP address and the test request. The app does not automatically run this test.\n\nThe app does not send your browsing data or Wi-Fi names to OneVPN servers.</string>
     <string name="msg_finding_server">Finding the best server…</string>
     <string name="msg_no_server">No reachable server found. Check your connection.</string>
     <string name="msg_protocol_fallback">Nothing reachable matched your protocol setting. Using the best server overall.</string>
@@ -259,6 +259,8 @@
     <string name="leak_status_protected">Protected</string>
     <string name="leak_status_exposed">Exposed</string>
     <string name="leak_status_vpn_off">VPN Off</string>
+    <string name="leak_status_unverified">Unverified</string>
+    <string name="leak_idle">Run the test to check your current IP and DNS. No test runs automatically.</string>
     <string name="leak_dns_safe">No Leak</string>
     <string name="leak_dns_warning">Check DNS</string>
     <string name="leak_checking">Checking IP &amp; DNS…</string>

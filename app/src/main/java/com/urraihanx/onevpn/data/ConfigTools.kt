@@ -13,9 +13,19 @@ object ConfigTools {
         "adguard" to listOf("94.140.14.14", "94.140.15.15"),
     )
 
-    private val dangerousDirective = Regex(
-        """^\s*(script-security|up|down|ipchange|route-up|route-pre-down|client-connect|client-disconnect|learn-address|auth-user-pass-verify|tls-verify|plugin|setenv|management|askpass|pkcs11-providers|engine)\b""",
-        RegexOption.IGNORE_CASE,
+    private val blockedOvpnDirectives = setOf(
+        "script-security", "up", "down", "ipchange", "route-up", "route-pre-down",
+        "client-connect", "client-disconnect", "learn-address", "auth-user-pass-verify",
+        "tls-verify", "plugin", "management", "setenv", "setenv-safe", "askpass",
+        "pkcs11-providers", "engine", "config", "route", "route-ipv6", "route-nopull",
+        "redirect-gateway", "redirect-private", "dhcp-option",
+    )
+    private val pathOvpnDirectives = setOf(
+        "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "pkcs12",
+        "secret", "auth-user-pass",
+    )
+    private val allowedInlineTags = setOf(
+        "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs",
     )
     private val weakCipherDirective = Regex(
         """^\s*cipher\s+(bf-cbc|des-[^\s]+|rc2-[^\s]+|none)\b""",
@@ -67,20 +77,43 @@ object ConfigTools {
     fun sanitizeOvpn(raw: String): String {
         val normalized = raw.replace("\r\n", "\n").replace('\r', '\n')
         val kept = ArrayList<String>()
-        var inInlineBlock = false
+        var inlineTag: String? = null
+        var inlineBuffer: MutableList<String>? = null
+        val tagPattern = Regex("""^<(/?)([A-Za-z0-9-]+)>$""")
         for (line in normalized.split('\n')) {
             val t = line.trim()
-            if (t.startsWith("<") && !t.startsWith("</") && t.endsWith(">")) {
-                inInlineBlock = true
+            if (inlineTag != null) {
+                val closing = tagPattern.matchEntire(t)
+                if (closing != null && closing.groupValues[1] == "/" &&
+                    closing.groupValues[2].equals(inlineTag, ignoreCase = true)
+                ) {
+                    inlineBuffer?.add(line)
+                    kept.addAll(inlineBuffer.orEmpty())
+                    inlineTag = null
+                    inlineBuffer = null
+                } else inlineBuffer?.add(line)
+                continue
+            }
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith(";")) {
                 kept.add(line)
                 continue
             }
-            if (t.startsWith("</") && t.endsWith(">")) {
-                inInlineBlock = false
-                kept.add(line)
+            val tag = tagPattern.matchEntire(t)
+            if (tag != null) {
+                val closing = tag.groupValues[1] == "/"
+                val name = tag.groupValues[2].lowercase(Locale.ROOT)
+                if (!closing && name in allowedInlineTags) {
+                    inlineTag = name
+                    inlineBuffer = mutableListOf(line)
+                }
                 continue
             }
-            if (!inInlineBlock && (dangerousDirective.containsMatchIn(line) || weakCipherDirective.containsMatchIn(line))) continue
+            val tokens = t.split(Regex("\\s+"))
+            val directive = tokens.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+            if (directive in blockedOvpnDirectives) continue
+            if (directive == "auth" && tokens.getOrNull(1)?.equals("none", ignoreCase = true) == true) continue
+            if (directive in pathOvpnDirectives && tokens.size > 1) continue
+            if (weakCipherDirective.containsMatchIn(line)) continue
             kept.add(line)
         }
         var cfg = kept.joinToString("\n").trim()

@@ -58,6 +58,8 @@ class KillSwitchService : VpnService() {
                     .setSession("OneVPN kill switch")
                     .addAddress("10.255.255.2", 32)
                     .addAddress("fd00:ffff::2", 128)
+                    .addDnsServer("10.255.255.1")
+                    .addDnsServer("fd00:ffff::1")
                     .addRoute("0.0.0.0", 0)
                     .addRoute("::", 0)
                     .addDisallowedApplication(packageName)

@@ -58,18 +58,18 @@ fun ActivityScreen(
         }
     }
 
-    // Automatically refresh IP & DNS check on open and whenever VPN connection state flips.
-    LaunchedEffect(vpn.isConnected) {
-        vm.runLeakTest()
-    }
-
+    // Leak checks are manual. Opening this screen never contacts test services.
     val expectedDns = prefs.effectiveDns()
-    val dnsProtected = vpn.isConnected && when (leak.externalDnsLeaking) {
-        false -> true
-        true -> false
-        null -> leak.dnsServers.isEmpty() ||
-            expectedDns.isEmpty() ||
-            leak.dnsServers.any { it in expectedDns }
+    val localDnsMatches = expectedDns.isNotEmpty() &&
+        leak.dnsServers.isNotEmpty() &&
+        leak.dnsServers.all { it in expectedDns }
+    val dnsStatus = when {
+        !vpn.isConnected -> R.string.leak_status_vpn_off
+        leak.externalDnsLeaking == true -> R.string.leak_dns_warning
+        leak.externalDnsLeaking == false && (leak.dnsServers.isEmpty() || expectedDns.isEmpty() || localDnsMatches) ->
+            R.string.leak_dns_safe
+        leak.externalDnsLeaking == false -> R.string.leak_dns_warning
+        else -> R.string.leak_status_unverified
     }
 
     LazyColumn(
@@ -209,16 +209,12 @@ fun ActivityScreen(
                     )
                     StatusPill(
                         stringResource(
-                            when {
-                                !vpn.isConnected -> R.string.leak_status_vpn_off
-                                dnsProtected -> R.string.leak_dns_safe
-                                else -> R.string.leak_dns_warning
-                            },
+                            dnsStatus,
                         ),
-                        when {
-                            !vpn.isConnected -> Ov.amber
-                            dnsProtected -> Ov.emerald
-                            else -> Ov.alert
+                        when (dnsStatus) {
+                            R.string.leak_dns_safe -> Ov.emerald
+                            R.string.leak_dns_warning -> Ov.alert
+                            else -> Ov.amber
                         },
                     )
                 }
@@ -230,6 +226,10 @@ fun ActivityScreen(
                     else -> "—"
                 }
                 LeakMetaRow(stringResource(R.string.leak_dns_active), shownDns)
+                if (!leak.checking && leak.publicIp.isEmpty() && leak.error == null) {
+                    Spacer(Modifier.height(Space.xs))
+                    Text(stringResource(R.string.leak_idle), color = Ov.dim, style = MaterialTheme.typography.bodySmall)
+                }
                 Spacer(Modifier.height(4.dp))
                 val ipv6Status = when {
                     leak.checking && leak.ipv6Address.isEmpty() -> stringResource(R.string.leak_checking)

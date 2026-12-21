@@ -1,5 +1,9 @@
 package com.urraihanx.onevpn.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -38,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -152,6 +158,12 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     var port by rememberSaveable { mutableStateOf(if (prefs.proxyPort > 0) prefs.proxyPort.toString() else "") }
     var user by rememberSaveable { mutableStateOf(prefs.proxyUser) }
     var pass by rememberSaveable { mutableStateOf(prefs.proxyPass) }
+    val hostActivity = LocalContext.current.findActivity()
+    DisposableEffect(type != ProxyType.NONE, hostActivity) {
+        val window = hostActivity?.window
+        if (type != ProxyType.NONE) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
 
     val portNum = port.toIntOrNull()
     val hostOk = ConfigTools.isValidProxyHost(host)
@@ -382,4 +394,11 @@ private fun AppRow(app: AppInfo, checked: Boolean, onToggle: () -> Unit) {
             colors = CheckboxDefaults.colors(checkedColor = Ov.accent, checkmarkColor = Ov.onAccent, uncheckedColor = Ov.dim),
         )
     }
+}
+
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

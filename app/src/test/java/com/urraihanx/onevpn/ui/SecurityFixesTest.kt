@@ -91,4 +91,46 @@ class SecurityFixesTest {
         assertTrue(out.contains("IncludedApplications = com.example.browser"))
         assertTrue(out.contains("::/0"))
     }
+    @Test
+    fun sanitizeOvpnStripsTabSeparatedAndUnknownInlineBlockPayloads() {
+        val raw = """
+            client
+            dev tun
+            proto udp
+            remote 203.0.113.10 1194
+            script-security\\t2
+            up\\t/bin/sh
+            <evil>
+            script-security 2
+            up /bin/sh
+            </evil>
+            route 0.0.0.0 0.0.0.0
+            dhcp-option DNS 1.2.3.4
+            auth none
+            config /etc/passwd
+            ca /data/local/tmp/ca.crt
+            <ca>
+            -----BEGIN CERTIFICATE-----
+            TEST-CERT
+            -----END CERTIFICATE-----
+            </ca>
+            cipher AES-256-CBC
+        """.trimIndent().replace("\\\\t", "\\t")
+        val sanitized = ConfigTools.sanitizeOvpn(raw)
+        assertFalse(sanitized.contains("script-security"))
+        assertFalse(sanitized.contains("up\\t"))
+        assertFalse(sanitized.contains("up /bin/sh"))
+        assertFalse(sanitized.contains("<evil>"))
+        assertFalse(sanitized.contains("route 0.0.0.0"))
+        assertFalse(sanitized.contains("dhcp-option"))
+        assertFalse(sanitized.contains("auth none"))
+        assertFalse(sanitized.contains("config /etc/passwd"))
+        assertFalse(sanitized.contains("ca /data/local/tmp/ca.crt"))
+        assertTrue(sanitized.contains("remote 203.0.113.10 1194"))
+        assertTrue(sanitized.contains("proto udp"))
+        assertTrue(sanitized.contains("<ca>"))
+        assertTrue(sanitized.contains("TEST-CERT"))
+        assertTrue(sanitized.contains("cipher AES-256-CBC"))
+    }
+
 }

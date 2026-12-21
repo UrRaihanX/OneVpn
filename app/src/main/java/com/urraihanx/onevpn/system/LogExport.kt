@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn.system
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -19,7 +20,13 @@ object LogExport {
 
     fun copy(context: Context) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("OneVPN log", AppLog.asText()))
+        val clip = ClipData.newPlainText("OneVPN log", AppLog.asText())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        cm.setPrimaryClip(clip)
     }
 
     /** Writes the log into the share cache and returns the share chooser for it. */

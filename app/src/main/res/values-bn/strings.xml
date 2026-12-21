@@ -117,7 +117,7 @@
     <string name="msg_imported">%1$s ইমপোর্ট হয়েছে (%2$s)।</string>
     <string name="about_version">সংস্করণ %1$s (%2$d)</string>
     <string name="privacy_title">গোপনীয়তা নীতি</string>
-    <string name="privacy_body">OneVPN-এ কোনো অ্যাকাউন্ট, বিজ্ঞাপন বা অ্যানালিটিক্স নেই।\n\nআপনার ফোনে থাকে: আপনার সেটিংস, ফেভারিট, সেশনের ইতিহাস, ইমপোর্ট করা প্রোফাইল এবং আপনি চালু করলে অ্যাপ-লক PIN-এর সল্টেড হ্যাশ। লগ মেমরিতেই থাকে এবং আপনি এক্সপোর্ট বা শেয়ার না করলে ফোনের বাইরে যায় না।\n\nনেটওয়ার্কে: সার্ভার তালিকা ও কনফিগ GitHub (UrRaihanX/OneVpnServer) থেকে নামে। আপডেট পরীক্ষায় GitHub Releases API-কে সর্বশেষ সংস্করণ জিজ্ঞেস করা হয়। সার্ভার পরীক্ষায় তালিকার সার্ভারে ছোট প্রোব যায়। আপনার VPN ট্রাফিক যায় যে সার্ভারে যুক্ত হন সেখানে।\n\nঅ্যাপ আপনার ব্রাউজিং ডেটা, Wi-Fi-র নাম বা লগ কোথাও পাঠায় না।</string>
+    <string name="privacy_body">OneVPN-এ কোনো অ্যাকাউন্ট, বিজ্ঞাপন বা অ্যানালিটিক্স নেই।\n\nআপনার ফোনে থাকে: আপনার সেটিংস এবং ইমপোর্ট করা VPN প্রোফাইল। VPN চালু থাকলে OpenVPN ইঞ্জিন অ্যাপের ক্যাশে সাময়িকভাবে লগ-ক্যাশ ফাইল লিখতে পারে। আপনি এক্সপোর্ট বা শেয়ার না করলে লগ ফোনেই থাকে।\n\nনেটওয়ার্ক সেবা: সার্ভার তালিকা ও কনফিগ GitHub (UrRaihanX/OneVpnServer) থেকে ডাউনলোড হয়। আপডেট পরীক্ষায় GitHub Releases API-কে সর্বশেষ সংস্করণ জিজ্ঞেস করা হয়। সার্ভার পরীক্ষায় তালিকার সার্ভারে ছোট প্রোব পাঠানো হয়। আপনার VPN ট্রাফিক যায় যে সার্ভারে যুক্ত হন সেখানে।\n\nআপনি নিজে IP/DNS লিক টেস্ট চালালে OneVPN bash.ws, ipwho.is, api.ipify.org এবং api6.ipify.org-এ যোগাযোগ করে। এই তৃতীয় পক্ষের সেবাগুলো আপনার পাবলিক IP ঠিকানা ও টেস্টের অনুরোধ পেতে পারে। অ্যাপ নিজে থেকে এই টেস্ট চালায় না।\n\nঅ্যাপ আপনার ব্রাউজিং ডেটা বা Wi-Fi-র নাম OneVPN সার্ভারে পাঠায় না।</string>
     <string name="msg_finding_server">সেরা সার্ভার খোঁজা হচ্ছে…</string>
     <string name="msg_no_server">পৌঁছানো যায় এমন সার্ভার পাওয়া যায়নি। আপনার সংযোগ দেখুন।</string>
     <string name="msg_protocol_fallback">আপনার প্রোটোকল সেটিংয়ের সাথে মেলে এমন কিছু পাওয়া যায়নি। সামগ্রিকভাবে সেরা সার্ভার ব্যবহার হচ্ছে।</string>
@@ -259,6 +259,8 @@
     <string name="leak_status_protected">সুরক্ষিত</string>
     <string name="leak_status_exposed">অনিরাপদ</string>
     <string name="leak_status_vpn_off">VPN বন্ধ</string>
+    <string name="leak_status_unverified">যাচাই করা হয়নি</string>
+    <string name="leak_idle">বর্তমান IP ও DNS যাচাই করতে টেস্ট চালান। স্বয়ংক্রিয়ভাবে কোনো টেস্ট চলে না।</string>
     <string name="leak_dns_safe">লিক নেই</string>
     <string name="leak_dns_warning">DNS চেক করুন</string>
     <string name="leak_checking">IP ও DNS চেক করা হচ্ছে…</string>

@@ -166,6 +166,7 @@ class OpenVpnEngine(context: Context) :
     override fun stop() {
         if (!connectionRequested && !VpnStatus.isVPNActive()) {
             connectionRequested = false
+            clearOpenVpnLogCache()
             emitStage(Stage.IDLE, "", intended = true)
             return
         }
@@ -345,6 +346,17 @@ class OpenVpnEngine(context: Context) :
         stopRequested = false
         authFailed = false
         lastExitReason = null
+        clearOpenVpnLogCache()
+    }
+
+    /** Remove temporary log-cache files written by the embedded ics-openvpn engine. */
+    private fun clearOpenVpnLogCache() {
+        context.cacheDir.listFiles()?.filter { file ->
+            file.name.equals("logcache.dat", ignoreCase = true) ||
+                file.name.startsWith("ics-openvpn", ignoreCase = true)
+        }?.forEach { file ->
+            runCatching { if (file.isDirectory) file.deleteRecursively() else file.delete() }
+        }
     }
 
     private fun mapStage(state: String): Stage? = when (state) {
