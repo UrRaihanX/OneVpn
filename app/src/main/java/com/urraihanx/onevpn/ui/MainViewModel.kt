@@ -79,8 +79,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _list = MutableStateFlow(
         ListState(
-            servers = repo.loadCached(),
-            imported = repo.loadImported(),
             transport = when (settings.prefs.value.transportPreference) {
                 TransportPreference.UDP -> TransportFilter.UDP
                 TransportPreference.TCP -> TransportFilter.TCP
@@ -102,10 +100,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var leakJob: Job? = null
 
     init {
-        // Auto-Refresh off: only fetch when there is nothing to show yet.
-        val p = settings.current
-        val stale = System.currentTimeMillis() - p.lastSyncMillis > REFRESH_AFTER_MS
-        if (_list.value.all.isEmpty() || (p.autoRefreshServers && stale)) sync()
+        viewModelScope.launch {
+            val (cached, imported) = withContext(Dispatchers.IO) {
+                repo.loadCached() to repo.loadImported()
+            }
+            _list.update { it.copy(servers = cached, imported = imported) }
+            // Auto-Refresh off: only fetch when there is nothing to show yet.
+            val p = settings.current
+            val stale = System.currentTimeMillis() - p.lastSyncMillis > REFRESH_AFTER_MS
+            if ((cached.isEmpty() && imported.isEmpty()) || (p.autoRefreshServers && stale)) sync()
+        }
         viewModelScope.launch { oneVpn.updates.autoCheck() }
     }
 
@@ -147,10 +151,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (pingJob?.isActive == true) return
         _list.update { it.copy(pinging = true) }
         pingJob = viewModelScope.launch {
+            val collected = LinkedHashMap<String, Int?>()
             try {
                 for (batch in _list.value.all.chunked(PING_BATCH)) {
                     val results = batch.map { s -> async { s.id to repo.ping(s) } }.awaitAll()
                     val byId = results.toMap()
+                    collected.putAll(byId)
                     _list.update { st ->
                         st.copy(
                             servers = st.servers.map { s -> if (s.id in byId) s.copy(pingMs = byId[s.id]) else s },
@@ -158,6 +164,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+                repo.savePings(collected)
             } finally {
                 _list.update { it.copy(pinging = false) }
             }
@@ -196,17 +203,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val resolver = getApplication<Application>().contentResolver
             try {
-                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                    ?: "Imported profile"
-                val lower = name.lowercase()
-                require(lower.endsWith(".ovpn") || lower.endsWith(".conf")) { str(R.string.msg_import_bad_type) }
-                val text = resolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: throw IllegalArgumentException(str(R.string.msg_import_open_failed))
+                val (name, text) = withContext(Dispatchers.IO) {
+                    val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                        ?: "Imported profile"
+                    val lower = displayName.lowercase()
+                    require(lower.endsWith(".ovpn") || lower.endsWith(".conf")) { str(R.string.msg_import_bad_type) }
+                    val content = resolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            require(total <= MAX_IMPORT_BYTES) { "The file is too large for a VPN profile." }
+                            out.write(buf, 0, n)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    } ?: throw IllegalArgumentException(str(R.string.msg_import_open_failed))
+                    displayName to content
+                }
                 val server = repo.importConfig(name, text)
+                val updatedImported = withContext(Dispatchers.IO) { repo.loadImported() }
                 _list.update {
                     it.copy(
-                        imported = repo.loadImported(),
+                        imported = updatedImported,
                         message = getApplication<Application>().getString(R.string.msg_imported, server.name, server.vpnType.label),
                     )
                 }
@@ -222,7 +244,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeImported(server: Server) {
         viewModelScope.launch {
             repo.removeImported(server.id)
-            _list.update { it.copy(imported = repo.loadImported()) }
+            val updatedImported = withContext(Dispatchers.IO) { repo.loadImported() }
+            _list.update { it.copy(imported = updatedImported) }
         }
     }
 
@@ -240,5 +263,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val PING_BATCH = 4
         const val REFRESH_AFTER_MS = 60L * 60 * 1000
+        const val MAX_IMPORT_BYTES = 512 * 1024
     }
 }
