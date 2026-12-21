@@ -34,17 +34,6 @@ class KillSwitchService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as OneVpnApp
-        when (intent?.action) {
-            ACTION_STOP -> {
-                release()
-                return START_NOT_STICKY
-            }
-            ACTION_UNBLOCK_USER -> {
-                release()
-                return START_NOT_STICKY
-            }
-            ACTION_RECONNECT -> app.controller.reconnect()
-        }
         ensureChannel()
         try {
             ServiceCompat.startForeground(
@@ -55,6 +44,13 @@ class KillSwitchService : VpnService() {
             )
         } catch (e: Exception) {
             AppLog.e(TAG, "Could not show the kill switch notification", e)
+        }
+        when (intent?.action) {
+            ACTION_STOP, ACTION_UNBLOCK_USER -> {
+                release()
+                return START_NOT_STICKY
+            }
+            ACTION_RECONNECT -> app.controller.reconnect()
         }
         if (blackhole == null) {
             blackhole = try {
@@ -91,12 +87,14 @@ class KillSwitchService : VpnService() {
     override fun onDestroy() {
         closeInterface()
         active = false
+        startRequested = false
         super.onDestroy()
     }
 
     private fun release() {
         closeInterface()
         active = false
+        startRequested = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -167,16 +165,22 @@ class KillSwitchService : VpnService() {
         var active: Boolean = false
             private set
 
+        @Volatile
+        private var startRequested: Boolean = false
+
         fun start(context: Context) {
+            startRequested = true
             try {
                 ContextCompat.startForegroundService(context, Intent(context, KillSwitchService::class.java))
             } catch (e: Exception) {
+                startRequested = false
                 AppLog.e(TAG, "Background start was refused", e)
             }
         }
 
         fun stop(context: Context) {
-            if (!active) return
+            if (!active && !startRequested) return
+            startRequested = false
             try {
                 context.startService(Intent(context, KillSwitchService::class.java).setAction(ACTION_STOP))
             } catch (e: Exception) {
