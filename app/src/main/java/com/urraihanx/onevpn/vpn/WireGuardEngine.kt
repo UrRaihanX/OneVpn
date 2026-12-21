@@ -11,7 +11,10 @@ import com.wireguard.config.Config
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,6 +35,7 @@ import java.net.Socket
 class WireGuardEngine(
     context: Context,
     private val scope: CoroutineScope,
+    private val shouldPollFast: () -> Boolean = { true },
 ) : VpnEngine {
 
     private val appContext = context.applicationContext
@@ -40,8 +44,15 @@ class WireGuardEngine(
     private val tunnel = object : Tunnel {
         override fun getName(): String = TUNNEL_NAME
 
-        // State is tracked through setState() results and polling.
-        override fun onStateChange(newState: Tunnel.State) = Unit
+        override fun onStateChange(newState: Tunnel.State) {
+            if (newState == Tunnel.State.DOWN && running && !stopRequested) {
+                running = false
+                statsJob?.cancel()
+                statsJob = null
+                AppLog.i("WireGuard", "Tunnel went down unexpectedly (onStateChange)")
+                _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
+            }
+        }
     }
 
     private val _events = MutableSharedFlow<EngineEvent>(
@@ -80,13 +91,14 @@ class WireGuardEngine(
                         _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
                         return@withLock
                     }
-                    val selfExcludedFromTunnel = options.splitActive &&
-                        options.splitMode == SplitMode.ONLY &&
-                        appContext.packageName !in options.splitApps
+                    val selfExcludedFromTunnel = options.splitActive && (
+                        (options.splitMode == SplitMode.ONLY && appContext.packageName !in options.splitApps) ||
+                            (options.splitMode == SplitMode.BYPASS && appContext.packageName in options.splitApps)
+                        )
                     if (selfExcludedFromTunnel) {
-                        // In ONLY split-tunnel mode, sockets opened by OneVPN bypass the tunnel,
-                        // so probing external IPs would leak outside the VPN and never increment rx.
-                        AppLog.i("WireGuard", "Skipping active handshake probe in ONLY split-tunnel mode")
+                        // When OneVPN itself bypasses the tunnel (ONLY without self, or BYPASS with self),
+                        // probing external IPs would leak outside the VPN and never increment rx.
+                        AppLog.i("WireGuard", "Skipping active handshake probe (self excluded in ${options.splitMode})")
                         if (backend.getState(tunnel) != Tunnel.State.UP) {
                             running = false
                             _events.tryEmit(EngineEvent.Failure("WireGuard tunnel did not come up.", ErrorKind.OTHER))
@@ -95,18 +107,16 @@ class WireGuardEngine(
                         }
                     } else {
                         _events.tryEmit(EngineEvent.StageChanged(Stage.AUTHENTICATING, "Verifying WireGuard handshake"))
-                        // Generate outbound traffic so the peer can respond and establish its handshake.
-                        listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { host ->
-                            runCatching {
-                                Socket().use { socket ->
-                                    socket.connect(InetSocketAddress(host, 443), 900)
-                                }
-                            }
-                        }
                         val deadline = System.nanoTime() +
                             options.connectTimeoutSec.coerceIn(8, 30) * 1_000_000_000L
                         var received = false
+                        var nextProbeAt = 0L
                         while (!stopRequested && System.nanoTime() < deadline) {
+                            val now = System.nanoTime()
+                            if (now >= nextProbeAt) {
+                                nextProbeAt = now + PROBE_RETRY_INTERVAL_NS
+                                triggerHandshakeProbes()
+                            }
                             if (backend.getStatistics(tunnel).totalRx() > 0L) {
                                 received = true
                                 break
@@ -154,24 +164,39 @@ class WireGuardEngine(
         }
     }
 
-    /** Polls byte counters once a second and notices a tunnel that went down by itself. */
+    /** Fires parallel outbound TCP probes so the peer answers and completes the WireGuard handshake. */
+    private suspend fun triggerHandshakeProbes() = coroutineScope {
+        PROBE_HOSTS.map { host ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(host, 443), PROBE_TIMEOUT_MS)
+                    }
+                }
+            }
+        }.awaitAll()
+    }
+
+    /** Polls byte counters (1s when visible or live speed notification is on, 5s otherwise) and guards against silent drops. */
     private fun startStats() {
         statsJob?.cancel()
         statsJob = scope.launch(Dispatchers.IO) {
             var prevIn = 0L
             var prevOut = 0L
             while (isActive && running) {
-                delay(1000)
+                val intervalMs = if (shouldPollFast()) STATS_FAST_MS else STATS_IDLE_MS
+                delay(intervalMs)
                 try {
                     val stats = backend.getStatistics(tunnel)
                     val rx = stats.totalRx()
                     val tx = stats.totalTx()
+                    val sec = (intervalMs / 1000L).coerceAtLeast(1L)
                     _events.tryEmit(
                         EngineEvent.Traffic(
                             totalIn = rx,
                             totalOut = tx,
-                            speedIn = (rx - prevIn).coerceAtLeast(0),
-                            speedOut = (tx - prevOut).coerceAtLeast(0),
+                            speedIn = ((rx - prevIn) / sec).coerceAtLeast(0),
+                            speedOut = ((tx - prevOut) / sec).coerceAtLeast(0),
                         ),
                     )
                     prevIn = rx
@@ -190,5 +215,10 @@ class WireGuardEngine(
 
     private companion object {
         const val TUNNEL_NAME = "onevpn"
+        val PROBE_HOSTS = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
+        const val PROBE_TIMEOUT_MS = 900
+        const val PROBE_RETRY_INTERVAL_NS = 2_500_000_000L
+        const val STATS_FAST_MS = 1_000L
+        const val STATS_IDLE_MS = 5_000L
     }
 }

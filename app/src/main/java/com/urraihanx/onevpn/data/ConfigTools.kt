@@ -331,8 +331,8 @@ object ConfigTools {
         for (line in base.split('\n')) {
             val t = line.trim()
             if (t.startsWith("[") && t.endsWith("]")) {
-                if (inPeer && !keepaliveAdded) {
-                    out.add("PersistentKeepalive = 25")
+                if (inPeer && !keepaliveAdded && o.wireGuardKeepaliveSec > 0) {
+                    out.add("PersistentKeepalive = ${o.wireGuardKeepaliveSec}")
                     keepaliveAdded = true
                 }
                 inInterface = t.equals("[Interface]", ignoreCase = true)
@@ -346,7 +346,9 @@ object ConfigTools {
             if (inPeer && key == "persistentkeepalive") keepaliveAdded = true
             if (inPeer && key == "allowedips") {
                 val items = t.substringAfter('=').split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                val full = "0.0.0.0/0" in items
+                val hasZeroRoute = "0.0.0.0/0" in items
+                val hasSplitDefault = "0.0.0.0/1" in items && "128.0.0.0/1" in items
+                val full = hasZeroRoute || hasSplitDefault
                 val next = ArrayList<String>()
                 for (item in items) {
                     if (item == "0.0.0.0/0" && o.allowLan) next.addAll(lanBlocks) else next.add(item)
@@ -357,7 +359,9 @@ object ConfigTools {
             }
             out.add(line)
         }
-        if (inPeer && !keepaliveAdded) out.add("PersistentKeepalive = 25")
+        if (inPeer && !keepaliveAdded && o.wireGuardKeepaliveSec > 0) {
+            out.add("PersistentKeepalive = ${o.wireGuardKeepaliveSec}")
+        }
         return out.joinToString("\n")
     }
 }

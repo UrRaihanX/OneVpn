@@ -60,7 +60,11 @@ class VpnController(
     private val picker: ServerPicker,
 ) {
     private val openVpn = OpenVpnEngine(app)
-    private val wireGuard = WireGuardEngine(app, scope)
+    private val wireGuard = WireGuardEngine(
+        context = app,
+        scope = scope,
+        shouldPollFast = { appInForeground || settings.current.liveSpeedNotification },
+    )
 
     private val _state = MutableStateFlow(VpnUiState())
     val state: StateFlow<VpnUiState> = _state.asStateFlow()

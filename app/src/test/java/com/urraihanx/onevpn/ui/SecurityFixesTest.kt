@@ -133,4 +133,30 @@ class SecurityFixesTest {
         assertTrue(sanitized.contains("cipher AES-256-CBC"))
     }
 
+    @Test
+    fun wireGuardSplitHalfDefaultRouteBlocksIpv6AndHonorsKeepalive() {
+        val conf = """
+            [Interface]
+            PrivateKey = abcdef
+            Address = 10.0.0.2/32
+
+            [Peer]
+            PublicKey = xyz
+            Endpoint = 203.0.113.10:51820
+            AllowedIPs = 0.0.0.0/1, 128.0.0.0/1
+        """.trimIndent()
+        val blocked = ConfigTools.applyWireGuardTunnel(
+            conf,
+            TunnelOptions(blockIpv6 = true, wireGuardKeepaliveSec = 0),
+        )
+        assertTrue(blocked.contains("::/0"))
+        assertFalse(blocked.contains("PersistentKeepalive"))
+
+        val withKeepalive = ConfigTools.applyWireGuardTunnel(
+            conf,
+            TunnelOptions(blockIpv6 = true, wireGuardKeepaliveSec = 30),
+        )
+        assertTrue(withKeepalive.contains("PersistentKeepalive = 30"))
+    }
+
 }

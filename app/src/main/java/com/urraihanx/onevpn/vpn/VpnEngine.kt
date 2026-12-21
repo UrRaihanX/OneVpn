@@ -58,6 +58,8 @@ data class TunnelOptions(
     /** Handshake timeout in seconds, also passed to OpenVPN as connect-timeout. */
     val connectTimeoutSec: Int = 25,
     val showSpeedInNotification: Boolean = true,
+    /** WireGuard PersistentKeepalive in seconds when the profile omits it. 0 disables injection. */
+    val wireGuardKeepaliveSec: Int = 25,
 ) {
     val splitActive: Boolean get() = splitMode != SplitMode.OFF && splitApps.isNotEmpty()
 }
