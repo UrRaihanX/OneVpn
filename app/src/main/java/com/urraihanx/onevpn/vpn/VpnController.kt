@@ -21,8 +21,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -176,36 +178,40 @@ class VpnController(
     /** A real network is available again after none. */
     fun onNetworkBack() {
         underlyingOnline = true
-        preferredRetry?.let { reason ->
-            preferredRetry = null
-            connectPreferred(reason, allowPrompt = false)
-            return
-        }
-        val server = _state.value.server ?: return
-        if (awaitingNetwork && !userStopped && _state.value.stage == Stage.IDLE) {
-            awaitingNetwork = false
-            autoRetries = 0
-            AppLog.i(TAG, "Network is back, reconnecting")
-            connectJob?.cancel()
-            connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+        scope.launch {
+            preferredRetry?.let { reason ->
+                preferredRetry = null
+                connectPreferred(reason, allowPrompt = false)
+                return@launch
+            }
+            val server = _state.value.server ?: return@launch
+            if (awaitingNetwork && !userStopped && _state.value.stage == Stage.IDLE) {
+                awaitingNetwork = false
+                autoRetries = 0
+                AppLog.i(TAG, "Network is back, reconnecting")
+                connectJob?.cancel()
+                connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+            }
         }
     }
 
     /** Wi-Fi to mobile data or the reverse. A tunnel built on the old network is rebuilt. */
     fun onNetworkSwitched() {
         underlyingOnline = true
-        val s = _state.value
-        if (!settings.current.autoReconnect || userStopped) return
-        if (s.stage != Stage.CONNECTED && s.stage != Stage.RECONNECTING) return
-        val server = s.server ?: return
-        switchJob?.cancel()
-        switchJob = scope.launch {
-            delay(NETWORK_SETTLE_MS)
-            val now = _state.value.stage
-            if (userStopped || (now != Stage.CONNECTED && now != Stage.RECONNECTING)) return@launch
-            AppLog.i(TAG, "Rebuilding the tunnel after a network switch")
-            connectJob?.cancel()
-            connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+        scope.launch {
+            val s = _state.value
+            if (!settings.current.autoReconnect || userStopped) return@launch
+            if (s.stage != Stage.CONNECTED && s.stage != Stage.RECONNECTING) return@launch
+            val server = s.server ?: return@launch
+            switchJob?.cancel()
+            switchJob = scope.launch {
+                delay(NETWORK_SETTLE_MS)
+                val now = _state.value.stage
+                if (userStopped || (now != Stage.CONNECTED && now != Stage.RECONNECTING)) return@launch
+                AppLog.i(TAG, "Rebuilding the tunnel after a network switch")
+                connectJob?.cancel()
+                connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+            }
         }
     }
 
@@ -233,7 +239,10 @@ class VpnController(
             retryJob?.cancel()
             if (_state.value.stage != Stage.IDLE) {
                 active?.stop()
-                waitUntilIdle()
+                if (!waitUntilIdle()) {
+                    fail("Previous VPN session did not close in time. Please try again.", ErrorKind.OTHER)
+                    return@withLock
+                }
             }
             userStopped = false
             timedOut = false
@@ -280,13 +289,13 @@ class VpnController(
         }
     }
 
-    private suspend fun waitUntilIdle() {
-        var waited = 0
-        while (_state.value.stage != Stage.IDLE && waited < 4000) {
-            delay(100)
-            waited += 100
-        }
-        delay(250)
+    private suspend fun waitUntilIdle(): Boolean {
+        val becameIdle = withTimeoutOrNull(4_000L) {
+            _state.first { it.stage == Stage.IDLE }
+            true
+        } ?: false
+        if (becameIdle) delay(250)
+        return becameIdle
     }
 
     private fun launchEngine(server: Server, config: String) {
