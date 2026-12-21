@@ -134,7 +134,7 @@ class WireGuardEngine(
                     val text = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                     AppLog.e("WireGuard", "tunnel failed", e)
                     _events.tryEmit(EngineEvent.Failure("WireGuard failed: $text", ErrorKind.OTHER))
-                    _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
+                    _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = stopRequested))
                 }
             }
         }

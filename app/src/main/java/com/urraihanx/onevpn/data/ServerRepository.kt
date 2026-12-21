@@ -17,6 +17,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URLEncoder
@@ -391,13 +392,23 @@ class ServerRepository(
             host = endpoint.first
             port = endpoint.second
         }
-        tcpProbe(host, port, 3000)?.let { return@withContext it }
-        if (server.transport != "TCP") {
+        tcpProbe(host, port, 2500)?.let { return@withContext it }
+        if (server.transport != "TCP" || server.vpnType == VpnType.WIREGUARD) {
             for (fallback in intArrayOf(443, 80)) {
                 if (fallback == port) continue
-                tcpProbe(host, fallback, 1500)?.let { return@withContext it }
+                tcpProbe(host, fallback, 1200)?.let { return@withContext it }
             }
+            icmpProbe(host, 1500)?.let { return@withContext it }
         }
+        null
+    }
+
+    private fun icmpProbe(host: String, timeoutMs: Int): Int? = try {
+        val start = SystemClock.elapsedRealtime()
+        if (InetAddress.getByName(host).isReachable(timeoutMs)) {
+            (SystemClock.elapsedRealtime() - start).toInt().coerceAtLeast(1)
+        } else null
+    } catch (e: Exception) {
         null
     }
 

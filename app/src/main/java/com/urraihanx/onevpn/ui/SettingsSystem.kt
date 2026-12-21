@@ -115,7 +115,7 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownlo
 // ---- log viewer ------------------------------------------------------------
 
 @Composable
-fun LogsPage(onBack: () -> Unit) {
+fun LogsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val version by AppLog.version.collectAsState()
     val lines = remember(version) { AppLog.snapshot() }
@@ -135,6 +135,14 @@ fun LogsPage(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.log_viewer), onBack)
+        Panel(Modifier.padding(bottom = Space.sm)) {
+            SwitchRow(
+                stringResource(R.string.verbose_logging),
+                stringResource(R.string.verbose_logging_desc),
+                prefs.verboseLogging,
+                onChange = vm::setVerboseLogging,
+            )
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

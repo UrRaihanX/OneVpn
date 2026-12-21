@@ -64,11 +64,13 @@ fun ActivityScreen(
     }
 
     val expectedDns = prefs.effectiveDns()
-    val dnsProtected = vpn.isConnected && (
-        leak.dnsServers.isEmpty() ||
+    val dnsProtected = vpn.isConnected && when (leak.externalDnsLeaking) {
+        false -> true
+        true -> false
+        null -> leak.dnsServers.isEmpty() ||
             expectedDns.isEmpty() ||
             leak.dnsServers.any { it in expectedDns }
-        )
+    }
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -222,6 +224,7 @@ fun ActivityScreen(
                 }
                 Spacer(Modifier.height(Space.md))
                 val shownDns = when {
+                    leak.externalDns.isNotEmpty() -> leak.externalDns.joinToString(", ") { it.display() }
                     leak.dnsServers.isNotEmpty() -> leak.dnsServers.joinToString("  ·  ")
                     expectedDns.isNotEmpty() && vpn.isConnected -> expectedDns.joinToString("  ·  ")
                     else -> "—"

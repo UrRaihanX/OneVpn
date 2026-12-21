@@ -48,7 +48,6 @@ class AppInfo(
 data class DeviceUi(
     val batteryUnrestricted: Boolean = false,
     val notificationsGranted: Boolean = true,
-    val tile: DeviceState.TileStatus = DeviceState.TileStatus.UNKNOWN,
 )
 
 data class AppsState(val apps: List<AppInfo> = emptyList(), val loading: Boolean = false)
@@ -124,13 +123,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         _device.value = DeviceUi(
             batteryUnrestricted = DeviceState.isIgnoringBatteryOptimizations(ctx),
             notificationsGranted = DeviceState.notificationsGranted(ctx),
-            tile = DeviceState.tileStatus(ctx),
         )
-    }
-
-    fun requestAddTile(): Boolean {
-        val started = DeviceState.requestAddTile(getApplication()) { refreshDevice() }
-        return started
     }
 
     // ---- 1. connection and protocol --------------------------------------
@@ -290,17 +283,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearLogs() = AppLog.clear()
-
-    /** Every setting back to its default. Keeps the selected server, favorites and sync time. */
-    fun resetAll() {
-        settings.resetToDefaults()
-        controller.releaseKillSwitch()
-        AppLog.verbose = false
-        Language.apply(AppLanguage.SYSTEM)
-        tunnelSettingChanged()
-        refreshDevice()
-        say(R.string.msg_reset_done)
-    }
 
     fun toast(@StringRes id: Int, vararg args: Any) = say(id, *args)
 

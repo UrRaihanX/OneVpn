@@ -13,8 +13,8 @@ android {
         applicationId = "com.urraihanx.onevpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.0.1"
+        versionCode = 5
+        versionName = "2.0.2"
 
         // Phone-universal APK: real phones only, no x86 emulator bloat.
         ndk {

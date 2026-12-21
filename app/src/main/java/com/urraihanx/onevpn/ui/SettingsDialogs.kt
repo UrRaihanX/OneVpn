@@ -159,35 +159,6 @@ fun ConfirmDialog(
     ) { Text(message, style = MaterialTheme.typography.bodyMedium) }
 }
 
-@Composable
-fun TextInputDialog(
-    title: String,
-    label: String,
-    initial: String = "",
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var value by rememberSaveable { mutableStateOf(initial) }
-    AppDialog(
-        title,
-        onDismiss,
-        confirm = {
-            TextButton(onClick = { onSave(value.trim()); onDismiss() }, enabled = value.isNotBlank()) {
-                Text(stringResource(R.string.save), color = Ov.accent)
-            }
-        },
-    ) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = { value = it },
-            singleLine = true,
-            label = { Text(label) },
-            colors = themedField(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
 /** Auto, or a custom MTU inside the safe range. */
 @Composable
 fun MtuDialog(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {

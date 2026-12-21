@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Dns
@@ -116,7 +117,10 @@ fun SettingsScreen(
     onCacheCleared: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshDevice() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.refreshDevice()
+        vm.refreshCacheSize()
+    }
     val motion = LocalAnimations.current
     val glow = Ov.accent
     Column(
@@ -140,12 +144,12 @@ fun SettingsScreen(
             val back = { onPage(target.back()) }
             Column(Modifier.fillMaxSize()) {
                 when (target) {
-                    SettingsPage.HUB -> Hub(prefs, onPage, vm, onImport)
+                    SettingsPage.HUB -> Hub(prefs, onPage, vm, onImport, onCacheCleared)
                     SettingsPage.DNS -> DnsPage(prefs, vm, back)
                     SettingsPage.SPLIT -> SplitPage(prefs, vm, back)
                     SettingsPage.PROXY -> ProxyPage(prefs, vm, back)
                     SettingsPage.APPEARANCE -> AppearancePage(prefs, vm, back)
-                    SettingsPage.LOGS -> LogsPage(back)
+                    SettingsPage.LOGS -> LogsPage(prefs, vm, back)
                     SettingsPage.UPDATES -> UpdatesPage(prefs, vm, back)
                 }
             }
@@ -206,10 +210,12 @@ private fun Hub(
     onPage: (SettingsPage) -> Unit,
     vm: SettingsViewModel,
     onImport: () -> Unit,
+    onCacheCleared: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val pending by vm.pendingReconnect.collectAsState()
     val device by vm.device.collectAsState()
+    val cacheBytes by vm.cacheBytes.collectAsState()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -343,6 +349,13 @@ private fun Hub(
             )
             RowDivider()
             CompactNavRow(
+                icon = Icons.Filled.CleaningServices,
+                title = stringResource(R.string.clear_cache),
+                value = SettingsViewModel.formatBytes(cacheBytes),
+                onClick = { dialog = "clear_cache" },
+            )
+            RowDivider()
+            CompactNavRow(
                 icon = Icons.Filled.Description,
                 title = stringResource(R.string.set_logs_viewer),
                 onClick = { onPage(SettingsPage.LOGS) },
@@ -397,6 +410,14 @@ private fun Hub(
         "mtu" -> MtuDialog(
             current = prefs.mtu,
             onSave = vm::setMtu,
+            onDismiss = { dialog = null },
+        )
+        "clear_cache" -> ConfirmDialog(
+            title = stringResource(R.string.clear_cache),
+            message = stringResource(R.string.clear_cache_confirm),
+            confirmLabel = stringResource(R.string.clear),
+            destructive = true,
+            onConfirm = { vm.clearCache(onCacheCleared) },
             onDismiss = { dialog = null },
         )
         "privacy" -> InfoSheet(

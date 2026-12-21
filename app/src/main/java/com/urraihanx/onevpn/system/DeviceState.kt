@@ -1,18 +1,14 @@
 package com.urraihanx.onevpn.system
 
 import android.Manifest
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import com.urraihanx.onevpn.R
 
 /** Reads and opens the Android-side switches that Settings shows live status for. */
 object DeviceState {
@@ -35,43 +31,5 @@ object DeviceState {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return false
         return androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
-    }
-
-
-    // ---- Quick Settings tile ----------------------------------------------
-
-    private val tileState get() = "tile_state"
-
-    enum class TileStatus { UNKNOWN, ADDED, NOT_ADDED }
-
-    fun tileStatus(context: Context): TileStatus {
-        val v = context.getSharedPreferences("onevpn_state", Context.MODE_PRIVATE).getString(tileState, null)
-        return TileStatus.entries.firstOrNull { it.name == v } ?: TileStatus.UNKNOWN
-    }
-
-    private fun saveTileStatus(context: Context, s: TileStatus) {
-        context.getSharedPreferences("onevpn_state", Context.MODE_PRIVATE).edit().putString(tileState, s.name).apply()
-    }
-
-    /** Android 13+ only. Shows the system "Add tile?" prompt. Returns false when the call is not available. */
-    fun requestAddTile(context: Context, onResult: (TileStatus) -> Unit): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return false
-        val sbm = context.getSystemService(StatusBarManager::class.java) ?: return false
-        sbm.requestAddTileService(
-            ComponentName(context, OneVpnTileService::class.java),
-            context.getString(R.string.app_name),
-            Icon.createWithResource(context, R.drawable.ic_tile_vpn),
-            ContextCompat.getMainExecutor(context),
-        ) { code ->
-            val status = when (code) {
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> TileStatus.ADDED
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> TileStatus.NOT_ADDED
-                else -> TileStatus.UNKNOWN
-            }
-            saveTileStatus(context, status)
-            onResult(status)
-        }
-        return true
     }
 }

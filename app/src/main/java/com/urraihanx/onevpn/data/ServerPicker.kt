@@ -62,7 +62,15 @@ class ServerPicker(
         val first = coroutineScope {
             shortlist.map { s -> async { gate.withPermit { s to repo.ping(s) } } }.awaitAll()
         }.mapNotNull { (s, ms) -> ms?.let { s to it } }
-        if (first.isEmpty()) return@withContext null
+        if (first.isEmpty()) {
+            // Firewalled WireGuard/UDP servers may drop TCP & ICMP probes while still accepting UDP tunnel handshakes.
+            val udpFallback = shortlist
+                .filter { it.vpnType == VpnType.WIREGUARD || it.transport != "TCP" }
+                .maxByOrNull { it.speedMbps ?: 0.0 }
+                ?: return@withContext null
+            AppLog.d(TAG, "Picked ${udpFallback.name} via UDP/WireGuard fallback (no TCP/ICMP probe response)")
+            return@withContext Pick(udpFallback, fallbackUsed = matching.isEmpty() && p.hasProtocolFilter())
+        }
 
         val ranked = first.sortedBy { it.second }
         val best: Server = when (p.serverSelection) {
