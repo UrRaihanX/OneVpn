@@ -123,7 +123,7 @@ object ConfigTools {
         val safeCiphers = "AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC:AES-128-CBC"
         cfg = cfg.lineSequence()
             .filterNot { line ->
-                val key = line.trim().substringBefore(' ').lowercase()
+                val key = line.trim().split(Regex("\\s+"), limit = 2).firstOrNull()?.lowercase().orEmpty()
                 key == "data-ciphers" || key == "data-ciphers-fallback"
             }
             .joinToString("\n")
