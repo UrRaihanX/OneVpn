@@ -11,6 +11,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Hardware-backed (when supported by the device) AES-256-GCM storage for local secrets. */
 object SecureStore {
+    private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
     private const val KEY_ALIAS = "onevpn_secure_store_v1"
     private const val PREFIX = "enc:v1:"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -20,11 +21,18 @@ object SecureStore {
     @Synchronized
     fun encrypt(value: String): String {
         if (value.isEmpty() || value.startsWith(PREFIX)) return value
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val payload = cipher.iv + encrypted
-        return PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
+        return try {
+            encryptInternal(value)
+        } catch (first: Exception) {
+            AppLog.e("SecureStore", "Encrypt failed; resetting keystore key and retrying", first)
+            resetKey()
+            try {
+                encryptInternal(value)
+            } catch (second: Exception) {
+                AppLog.e("SecureStore", "Encrypt failed after key reset", second)
+                throw IllegalStateException("Secure storage is unavailable on this device.", second)
+            }
+        }
     }
 
     @Synchronized
@@ -44,10 +52,26 @@ object SecureStore {
         }
     }
 
+    private fun encryptInternal(value: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val payload = cipher.iv + encrypted
+        return PREFIX + Base64.encodeToString(payload, Base64.NO_WRAP)
+    }
+
+    private fun resetKey() {
+        runCatching {
+            val store = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+        }
+    }
+
     private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val store = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        val existing = runCatching { store.getKey(KEY_ALIAS, null) as? SecretKey }.getOrNull()
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
