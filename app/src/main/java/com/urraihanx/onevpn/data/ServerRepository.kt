@@ -86,6 +86,9 @@ class ServerRepository(
                 val parsed = tryMetaFile(file, prevPing)
                 if (!parsed.isNullOrEmpty()) return@withContext commit(parsed)
             }
+            if (ManifestVerifier.isEnforcementEnabled()) {
+                return@withContext SyncResult(cached, true, "Server list signature verification failed. Showing cached servers.")
+            }
             val tree = tryTreeApi(prevPing)
             if (tree.rateLimited) {
                 return@withContext SyncResult(cached, true, "GitHub rate limit reached. Showing cached servers.")
@@ -117,6 +120,19 @@ class ServerRepository(
     private fun tryMetaFile(file: String, prevPing: Map<String, Int>): List<Server>? {
         val (code, body) = get(rawUrl(file), MAX_LIST_BYTES) ?: return null
         if (code != 200) return null
+        if (ManifestVerifier.isEnforcementEnabled()) {
+            val (sigCode, sigBody) = get(rawUrl("$file.sig"), 4096L) ?: return null
+            if (sigCode != 200) return null
+            val ok = ManifestVerifier.verifyBase64(
+                body.toByteArray(Charsets.UTF_8),
+                sigBody.trim(),
+                ManifestVerifier.PINNED_PUBLIC_KEY_B64,
+            )
+            if (!ok) {
+                AppLog.e("ServerRepository", "Rejected $file: invalid Ed25519 manifest signature")
+                return null
+            }
+        }
         return runCatching { parseServers(body, prevPing) }.getOrNull()
     }
 
