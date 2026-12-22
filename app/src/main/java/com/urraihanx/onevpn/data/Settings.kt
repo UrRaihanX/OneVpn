@@ -242,8 +242,14 @@ class Settings(context: Context) {
             .putString("proxy_type", p.proxyType.name)
             .putString("proxy_host", p.proxyHost)
             .putInt("proxy_port", p.proxyPort)
-            .putString("proxy_user", runCatching { SecureStore.encrypt(p.proxyUser) }.getOrDefault(""))
-            .putString("proxy_pass", runCatching { SecureStore.encrypt(p.proxyPass) }.getOrDefault(""))
+            .putString(
+                "proxy_user",
+                if (p.proxyUser.isEmpty()) "" else runCatching { SecureStore.encrypt(p.proxyUser) }.getOrElse { sp.getString("proxy_user", "") ?: "" },
+            )
+            .putString(
+                "proxy_pass",
+                if (p.proxyPass.isEmpty()) "" else runCatching { SecureStore.encrypt(p.proxyPass) }.getOrElse { sp.getString("proxy_pass", "") ?: "" },
+            )
 
             .putBoolean("live_speed", p.liveSpeedNotification)
             .putBoolean("status_alerts", p.statusAlerts)

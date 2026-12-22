@@ -159,4 +159,15 @@ class SecurityFixesTest {
         assertTrue(withKeepalive.contains("PersistentKeepalive = 30"))
     }
 
+    @Test
+    fun secureStoreOnlyTreatsInvalidatedOrUnrecoverableKeyAsPermanent() {
+        assertFalse(com.urraihanx.onevpn.data.SecureStore.isPermanentKeyFailure(IllegalStateException("keystore busy")))
+        assertFalse(com.urraihanx.onevpn.data.SecureStore.isPermanentKeyFailure(RuntimeException("transient")))
+        assertTrue(
+            com.urraihanx.onevpn.data.SecureStore.isPermanentKeyFailure(
+                RuntimeException(java.security.UnrecoverableKeyException("invalidated")),
+            ),
+        )
+    }
+
 }

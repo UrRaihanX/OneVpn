@@ -360,15 +360,15 @@ class ServerRepository(
             source = "Imported",
             imported = true,
         )
-        val all = loadImported() + server
+        val all = readListStrict(importedIndex) + server
         importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, all)))
         server
     }
 
     suspend fun removeImported(id: String) = withContext(Dispatchers.IO) {
-        File(importDir, safeName(id) + ".cfg").delete()
-        val rest = loadImported().filterNot { it.id == id }
+        val rest = readListStrict(importedIndex).filterNot { it.id == id }
         importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
+        File(importDir, safeName(id) + ".cfg").delete()
     }
 
     /** Persists updated latency measurements into the cached and imported server lists. */
@@ -453,9 +453,18 @@ class ServerRepository(
     private fun readList(file: File): List<Server> {
         if (!file.exists()) return emptyList()
         return runCatching {
-            val raw = SecureStore.decrypt(file.readText())
+            val raw = SecureStore.decryptOrNull(file.readText()) ?: return emptyList()
             if (raw.isBlank()) emptyList() else json.decodeFromString(serverListSerializer, raw)
         }.getOrDefault(emptyList())
+    }
+
+    private fun readListStrict(file: File): List<Server> {
+        if (!file.exists() || file.length() == 0L) return emptyList()
+        val text = file.readText()
+        if (text.isBlank()) return emptyList()
+        val raw = SecureStore.decryptOrNull(text)
+            ?: throw IOException("Could not decrypt stored profiles; aborting write to prevent data loss.")
+        return if (raw.isBlank()) emptyList() else json.decodeFromString(serverListSerializer, raw)
     }
 
     private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")

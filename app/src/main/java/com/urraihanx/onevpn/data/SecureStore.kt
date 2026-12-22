@@ -1,9 +1,11 @@
 package com.urraihanx.onevpn.data
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -24,19 +26,26 @@ object SecureStore {
         return try {
             encryptInternal(value)
         } catch (first: Exception) {
-            AppLog.e("SecureStore", "Encrypt failed; resetting keystore key and retrying", first)
-            resetKey()
+            if (isPermanentKeyFailure(first)) {
+                AppLog.e("SecureStore", "Keystore key permanently invalidated; rotating key", first)
+                resetKey()
+            } else {
+                // Never delete the master key on a transient keystore error — doing so would
+                // permanently destroy all existing encrypted profiles and credentials on disk.
+                AppLog.e("SecureStore", "Transient encrypt failure; retrying without deleting key", first)
+            }
             try {
                 encryptInternal(value)
             } catch (second: Exception) {
-                AppLog.e("SecureStore", "Encrypt failed after key reset", second)
+                AppLog.e("SecureStore", "Encrypt failed on retry", second)
                 throw IllegalStateException("Secure storage is unavailable on this device.", second)
             }
         }
     }
 
+    /** Returns null when an encrypted payload cannot be decrypted (e.g., keystore unavailable). */
     @Synchronized
-    fun decrypt(value: String): String {
+    fun decryptOrNull(value: String): String? {
         if (!value.startsWith(PREFIX)) return value // Legacy plaintext migration.
         return try {
             val payload = Base64.decode(value.removePrefix(PREFIX), Base64.NO_WRAP)
@@ -48,8 +57,20 @@ object SecureStore {
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         } catch (e: Exception) {
             AppLog.e("SecureStore", "Could not decrypt stored secret", e)
-            ""
+            null
         }
+    }
+
+    @Synchronized
+    fun decrypt(value: String): String = decryptOrNull(value).orEmpty()
+
+    internal fun isPermanentKeyFailure(error: Throwable): Boolean {
+        var cur: Throwable? = error
+        while (cur != null) {
+            if (cur is KeyPermanentlyInvalidatedException || cur is UnrecoverableKeyException) return true
+            cur = cur.cause
+        }
+        return false
     }
 
     private fun encryptInternal(value: String): String {
