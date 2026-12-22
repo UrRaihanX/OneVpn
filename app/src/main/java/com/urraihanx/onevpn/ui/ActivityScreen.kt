@@ -233,6 +233,7 @@ fun ActivityScreen(
                 Spacer(Modifier.height(4.dp))
                 val ipv6Status = when {
                     leak.checking && leak.ipv6Address.isEmpty() -> stringResource(R.string.leak_checking)
+                    leak.checkedAtMs == 0L -> "—"
                     leak.ipv6Address.isNotBlank() -> stringResource(R.string.leak_ipv6_exposed, leak.ipv6Address)
                     else -> stringResource(R.string.leak_ipv6_blocked)
                 }
