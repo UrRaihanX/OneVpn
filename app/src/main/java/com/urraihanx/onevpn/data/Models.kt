@@ -51,6 +51,7 @@ data class Server(
     val geoSource: String = "",
     val serverId: String = "",
     val dataUpdatedUnix: String = "",
+    val configSha256: String = "",
 ) {
     val vpnType: VpnType
         get() = if (type == VpnType.WIREGUARD.name) VpnType.WIREGUARD else VpnType.OPENVPN

@@ -182,7 +182,7 @@ class ServerRepository(
             val o = e as? JsonObject ?: continue
             val rawPath = configPathOf(o) ?: continue
             val path = normalizeConfigPath(rawPath)
-            if (path.contains("..")) continue
+            if (!isSafeRepoPath(path)) continue
             val lowerPath = path.lowercase()
             val declared = (o.str("vpn_type") + o.str("type")).lowercase()
             val type = when {
@@ -212,6 +212,7 @@ class ServerRepository(
                 proto.contains("udp") -> "UDP"
                 else -> transportFromPath(path)
             }
+            val configSha = o.str("config_sha256").lowercase().takeIf { SHA256_HEX.matches(it) }.orEmpty()
             out.add(
                 Server(
                     id = path,
@@ -250,6 +251,7 @@ class ServerRepository(
                     geoSource = o.str("geo_source"),
                     serverId = o.str("id"),
                     dataUpdatedUnix = version.takeIf { it != "0" }.orEmpty(),
+                    configSha256 = configSha,
                 ),
             )
         }
@@ -257,6 +259,7 @@ class ServerRepository(
     }
 
     private fun serverFromPath(path: String, version: String, prevPing: Int?): Server? {
+        if (!isSafeRepoPath(path)) return null
         val lower = path.lowercase()
         val type = when {
             lower.endsWith(".ovpn") -> VpnType.OPENVPN
@@ -306,13 +309,13 @@ class ServerRepository(
     /** Returns the sanitized config text for [server], downloading it on first use. */
     suspend fun fetchConfig(server: Server): String = withContext(Dispatchers.IO) {
         if (server.imported) {
-            val f = File(importDir, safeName(server.id) + ".cfg")
-            if (!f.exists()) throw IOException("Imported profile file is missing.")
+            val f = existingImportFile(server.id)
+                ?: throw IOException("Imported profile file is missing.")
             val decrypted = SecureStore.decryptOrNull(f.readText())
                 ?: throw IOException("Could not decrypt imported profile.")
             return@withContext decrypted
         }
-        val cached = File(configDir, safeName(server.id) + "_" + safeName(server.version) + ".cfg")
+        val cached = configCacheFile(server)
         val baseConfig = if (cached.exists() && cached.length() > 0) {
             SecureStore.decryptOrNull(cached.readText())
         } else null
@@ -321,6 +324,9 @@ class ServerRepository(
         } else {
             val (code, body) = get(server.configUrl, MAX_CONFIG_BYTES) ?: throw IOException("Could not download ${server.name}.")
             if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
+            if (!verifyConfigIntegrity(body, server.configSha256)) {
+                throw IOException("Server profile integrity check failed for ${server.name}.")
+            }
             val clean = prepare(server.vpnType, body)
             runCatching { IoSafety.writeAtomicText(cached, SecureStore.encrypt(clean)) }
             clean
@@ -380,8 +386,18 @@ class ServerRepository(
         VpnType.WIREGUARD -> ConfigTools.sanitizeWireGuard(raw)
     }
 
+    private fun configCacheFile(server: Server): File =
+        File(configDir, cacheKey("${server.id}\u0000${server.version}\u0000${server.configSha256}") + ".cfg")
+
+    private fun existingImportFile(id: String): File? {
+        val current = File(importDir, cacheKey(id) + ".cfg")
+        if (current.exists()) return current
+        val legacy = File(importDir, legacySafeName(id) + ".cfg")
+        return if (legacy.exists()) legacy else null
+    }
+
     private fun pruneConfigCache(active: List<Server>) {
-        val keep = active.map { safeName(it.id) + "_" + safeName(it.version) + ".cfg" }.toSet()
+        val keep = active.map { configCacheFile(it).name }.toSet()
         configDir.listFiles()?.forEach { f -> if (f.name !in keep) f.delete() }
     }
 
@@ -409,7 +425,7 @@ class ServerRepository(
         val id = "import-" + UUID.randomUUID().toString().take(8)
         val name = displayName.substringBeforeLast('.').ifBlank { "Imported profile" }
         storeLock.withLock {
-            IoSafety.writeAtomicText(File(importDir, safeName(id) + ".cfg"), SecureStore.encrypt(prepared))
+            IoSafety.writeAtomicText(File(importDir, cacheKey(id) + ".cfg"), SecureStore.encrypt(prepared))
 
             val server = Server(
                 id = id,
@@ -434,7 +450,8 @@ class ServerRepository(
         storeLock.withLock {
             val rest = readListStrict(importedIndex).filterNot { it.id == id }
             IoSafety.writeAtomicText(importedIndex, SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
-            File(importDir, safeName(id) + ".cfg").delete()
+            File(importDir, cacheKey(id) + ".cfg").delete()
+            File(importDir, legacySafeName(id) + ".cfg").delete()
         }
     }
 
@@ -536,7 +553,7 @@ class ServerRepository(
         return if (raw.isBlank()) emptyList() else json.decodeFromString(serverListSerializer, raw)
     }
 
-    private fun safeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    private fun legacySafeName(s: String): String = s.replace(Regex("[^A-Za-z0-9._-]"), "_")
 
     companion object {
         const val OWNER = "UrRaihanX"
@@ -550,6 +567,36 @@ class ServerRepository(
         private const val RISEUP_CERT_URL = "https://api.black.riseup.net/3/cert"
         private const val RISEUP_CERT_REFRESH_MARGIN_MS = 24L * 60 * 60 * 1000
         private val META_FILES = listOf("servers_meta.json", "servers.json")
+        private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
+
+        fun isSafeRepoPath(path: String): Boolean {
+            if (path.isBlank() || path.length > 512) return false
+            if (path.startsWith("/") || path.endsWith("/") || path.contains('\\')) return false
+            if (path.any { it.code < 0x20 || it.code == 0x7f }) return false
+            val lowered = path.lowercase()
+            if (lowered.contains("%2e") || lowered.contains("%2f") || lowered.contains("%5c")) return false
+            val segments = path.split('/')
+            return segments.all { seg -> seg.isNotEmpty() && seg != "." && seg != ".." }
+        }
+
+        fun sha256Hex(text: String): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        /** Verifies [body] against [expectedSha256]. Blank checksums are accepted for older server feeds. */
+        fun verifyConfigIntegrity(body: String, expectedSha256: String): Boolean {
+            val expected = expectedSha256.trim().lowercase()
+            if (expected.isEmpty()) return true
+            if (!SHA256_HEX.matches(expected)) return false
+            return sha256Hex(body) == expected
+        }
+
+        fun cacheKey(s: String): String {
+            val clean = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+            val hash = sha256Hex(s).take(12)
+            return "${clean}_$hash"
+        }
 
         fun rawUrl(path: String): String {
             val encoded = path.split('/').joinToString("/") {
