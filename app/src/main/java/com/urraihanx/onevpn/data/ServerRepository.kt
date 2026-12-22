@@ -3,6 +3,8 @@ package com.urraihanx.onevpn.data
 import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -40,6 +42,7 @@ class ServerRepository(
         .build()
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val serverListSerializer = ListSerializer(Server.serializer())
+    private val storeLock = Mutex()
 
     private val cacheFile = File(appContext.filesDir, "servers_cache.json")
     private val importedIndex = File(appContext.filesDir, "imported_servers.json")
@@ -62,10 +65,12 @@ class ServerRepository(
      * imported are kept. Returns the number of bytes freed.
      */
     suspend fun clearCache(): Long = withContext(Dispatchers.IO) {
-        val before = cacheSizeBytes()
-        cacheFile.delete()
-        configDir.listFiles()?.forEach { it.delete() }
-        before - cacheSizeBytes()
+        storeLock.withLock {
+            val before = cacheSizeBytes()
+            cacheFile.delete()
+            configDir.listFiles()?.forEach { it.delete() }
+            before - cacheSizeBytes()
+        }
     }
 
     /**
@@ -100,15 +105,17 @@ class ServerRepository(
         }
     }
 
-    private fun commit(servers: List<Server>): SyncResult {
+    private suspend fun commit(servers: List<Server>): SyncResult = storeLock.withLock {
         val sorted = servers.sortedWith(compareBy<Server>({ it.country }, { it.name }))
-        runCatching { cacheFile.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, sorted))) }
+        runCatching {
+            IoSafety.writeAtomicText(cacheFile, SecureStore.encrypt(json.encodeToString(serverListSerializer, sorted)))
+        }
         pruneConfigCache(sorted)
-        return SyncResult(sorted, false, null)
+        SyncResult(sorted, false, null)
     }
 
     private fun tryMetaFile(file: String, prevPing: Map<String, Int>): List<Server>? {
-        val (code, body) = get(rawUrl(file)) ?: return null
+        val (code, body) = get(rawUrl(file), MAX_LIST_BYTES) ?: return null
         if (code != 200) return null
         return runCatching { parseServers(body, prevPing) }.getOrNull()
     }
@@ -133,7 +140,8 @@ class ServerRepository(
                 return TreeAttempt(rateLimited = true)
             }
             if (code != 200) return TreeAttempt()
-            val root = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject
+            val body = IoSafety.readBodyBounded(resp.body, MAX_LIST_BYTES)
+            val root = json.parseToJsonElement(body) as? JsonObject
                 ?: return TreeAttempt()
             val tree = root["tree"] as? JsonArray ?: return TreeAttempt()
             val out = ArrayList<Server>()
@@ -311,10 +319,10 @@ class ServerRepository(
         val prepared = if (!baseConfig.isNullOrBlank()) {
             baseConfig
         } else {
-            val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
+            val (code, body) = get(server.configUrl, MAX_CONFIG_BYTES) ?: throw IOException("Could not download ${server.name}.")
             if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
             val clean = prepare(server.vpnType, body)
-            cached.writeText(SecureStore.encrypt(clean))
+            runCatching { IoSafety.writeAtomicText(cached, SecureStore.encrypt(clean)) }
             clean
         }
         if (server.vpnType == VpnType.OPENVPN && server.source.equals("riseup", ignoreCase = true)) {
@@ -345,7 +353,7 @@ class ServerRepository(
         }
         // Fetch a fresh anonymous per-device certificate directly from Riseup's LEAP API.
         return runCatching {
-            val (code, bundle) = get(RISEUP_CERT_URL) ?: return@runCatching null
+            val (code, bundle) = get(RISEUP_CERT_URL, MAX_CERT_BYTES) ?: return@runCatching null
             if (code != 200 || bundle.isBlank()) return@runCatching null
             val certMatch = Regex("""-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----""", RegexOption.DOT_MATCHES_ALL)
                 .find(bundle) ?: return@runCatching null
@@ -360,7 +368,7 @@ class ServerRepository(
             val expiresAt = x509.notAfter.time
             if (expiresAt <= now + 3_600_000L) return@runCatching null
             val payload = "$expiresAt\n---ONEVPN-CREDS---\n$certPem\n---ONEVPN-CREDS---\n$keyPem"
-            runCatching { credsFile.writeText(SecureStore.encrypt(payload)) }
+            runCatching { IoSafety.writeAtomicText(credsFile, SecureStore.encrypt(payload)) }
             certPem to keyPem
         }.onFailure {
             AppLog.e("ServerRepository", "Could not fetch fresh RiseupVPN client cert", it)
@@ -400,47 +408,53 @@ class ServerRepository(
         }
         val id = "import-" + UUID.randomUUID().toString().take(8)
         val name = displayName.substringBeforeLast('.').ifBlank { "Imported profile" }
-        File(importDir, safeName(id) + ".cfg").writeText(SecureStore.encrypt(prepared))
+        storeLock.withLock {
+            IoSafety.writeAtomicText(File(importDir, safeName(id) + ".cfg"), SecureStore.encrypt(prepared))
 
-        val server = Server(
-            id = id,
-            name = name,
-            host = endpoint?.first.orEmpty(),
-            port = endpoint?.second ?: 0,
-            country = "Imported",
-            countryCode = "IM",
-            flag = "📁",
-            transport = transport,
-            type = type.name,
-            source = "Imported",
-            imported = true,
-        )
-        val all = readListStrict(importedIndex) + server
-        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, all)))
-        server
+            val server = Server(
+                id = id,
+                name = name,
+                host = endpoint?.first.orEmpty(),
+                port = endpoint?.second ?: 0,
+                country = "Imported",
+                countryCode = "IM",
+                flag = "📁",
+                transport = transport,
+                type = type.name,
+                source = "Imported",
+                imported = true,
+            )
+            val all = readListStrict(importedIndex) + server
+            IoSafety.writeAtomicText(importedIndex, SecureStore.encrypt(json.encodeToString(serverListSerializer, all)))
+            server
+        }
     }
 
     suspend fun removeImported(id: String) = withContext(Dispatchers.IO) {
-        val rest = readListStrict(importedIndex).filterNot { it.id == id }
-        importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
-        File(importDir, safeName(id) + ".cfg").delete()
+        storeLock.withLock {
+            val rest = readListStrict(importedIndex).filterNot { it.id == id }
+            IoSafety.writeAtomicText(importedIndex, SecureStore.encrypt(json.encodeToString(serverListSerializer, rest)))
+            File(importDir, safeName(id) + ".cfg").delete()
+        }
     }
 
     /** Persists updated latency measurements into the cached and imported server lists. */
     suspend fun savePings(pings: Map<String, Int?>) = withContext(Dispatchers.IO) {
         if (pings.isEmpty()) return@withContext
-        val cached = loadCached()
-        if (cached.isNotEmpty()) {
-            val updated = cached.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
-            runCatching {
-                cacheFile.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+        storeLock.withLock {
+            val cached = loadCached()
+            if (cached.isNotEmpty()) {
+                val updated = cached.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
+                runCatching {
+                    IoSafety.writeAtomicText(cacheFile, SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+                }
             }
-        }
-        val imported = loadImported()
-        if (imported.isNotEmpty()) {
-            val updated = imported.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
-            runCatching {
-                importedIndex.writeText(SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+            val imported = runCatching { readListStrict(importedIndex) }.getOrNull()
+            if (!imported.isNullOrEmpty()) {
+                val updated = imported.map { s -> if (s.id in pings) s.copy(pingMs = pings[s.id]) else s }
+                runCatching {
+                    IoSafety.writeAtomicText(importedIndex, SecureStore.encrypt(json.encodeToString(serverListSerializer, updated)))
+                }
             }
         }
     }
@@ -498,10 +512,10 @@ class ServerRepository(
 
     // ---- helpers ----------------------------------------------------------
 
-    private fun get(url: String): Pair<Int, String>? {
+    private fun get(url: String, maxBytes: Long): Pair<Int, String>? {
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         return http.newCall(request).execute().use { resp ->
-            resp.code to resp.body?.string().orEmpty()
+            resp.code to IoSafety.readBodyBounded(resp.body, maxBytes)
         }
     }
 
@@ -530,6 +544,9 @@ class ServerRepository(
         const val BRANCH = "data"
         private const val USER_AGENT = "OneVPN-Android/2.0"
         private const val MAX_IMPORT_CHARS = 512 * 1024
+        private const val MAX_LIST_BYTES = 8L * 1024 * 1024
+        private const val MAX_CONFIG_BYTES = 512L * 1024
+        private const val MAX_CERT_BYTES = 64L * 1024
         private const val RISEUP_CERT_URL = "https://api.black.riseup.net/3/cert"
         private const val RISEUP_CERT_REFRESH_MARGIN_MS = 24L * 60 * 60 * 1000
         private val META_FILES = listOf("servers_meta.json", "servers.json")

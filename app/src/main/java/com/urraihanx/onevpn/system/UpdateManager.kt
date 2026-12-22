@@ -68,6 +68,7 @@ class UpdateManager(
                     check(response.isSuccessful) { "APK download failed: HTTP " + response.code }
                     val body = response.body ?: error("Empty APK response")
                     val total = body.contentLength().coerceAtLeast(0)
+                    check(total <= MAX_APK_BYTES) { "Update APK exceeds maximum allowed size." }
                     var count = 0L
                     body.byteStream().use { input ->
                         temp.outputStream().buffered().use { output ->
@@ -75,8 +76,12 @@ class UpdateManager(
                             while (true) {
                                 val n = input.read(buffer)
                                 if (n < 0) break
-                                output.write(buffer, 0, n)
                                 count += n
+                                if (count > MAX_APK_BYTES) {
+                                    temp.delete()
+                                    error("Update APK exceeds maximum allowed size.")
+                                }
+                                output.write(buffer, 0, n)
                                 val percent = if (total > 0) ((count * 100) / total).toInt().coerceIn(0, 100) else -1
                                 _download.value = UpdateDownloadState.Downloading(percent, count, total)
                             }
@@ -264,7 +269,9 @@ class UpdateManager(
                     return fetchViaWebFallback() ?: UpdateResult.Failed("Rate limit reached. Try again later.")
                 }
                 if (!r.isSuccessful) return UpdateResult.Failed("HTTP ${r.code}")
-                val root = Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject
+                val root = Json.parseToJsonElement(
+                    com.urraihanx.onevpn.data.IoSafety.readBodyBounded(r.body, MAX_RELEASE_JSON_BYTES),
+                ).jsonObject
                 if (root["draft"]?.jsonPrimitive?.content == "true") return UpdateResult.NoRelease
                 val tag = root["tag_name"]?.jsonPrimitive?.content ?: return UpdateResult.Failed("No tag in response")
                 if (!isNewer(tag, BuildConfig.VERSION_NAME)) return UpdateResult.UpToDate
@@ -284,7 +291,9 @@ class UpdateManager(
                         client.newCall(Request.Builder().url(url).header("User-Agent", "OneVPN").build())
                             .execute().use { response ->
                                 if (response.isSuccessful) Regex("(?i)\\b[a-f0-9]{64}\\b")
-                                    .find(response.body?.string().orEmpty())?.value else null
+                                    .find(
+                                        com.urraihanx.onevpn.data.IoSafety.readBodyBounded(response.body, MAX_CHECKSUM_BYTES),
+                                    )?.value else null
                             }
                     }.getOrNull()
                 }
@@ -306,6 +315,9 @@ class UpdateManager(
     companion object {
         private const val TAG = "Update"
         private const val DAY_MS = 24L * 60 * 60 * 1000
+        private const val MAX_APK_BYTES = 100L * 1024 * 1024
+        private const val MAX_RELEASE_JSON_BYTES = 512L * 1024
+        private const val MAX_CHECKSUM_BYTES = 8L * 1024
         const val RELEASES_URL = "https://api.github.com/repos/UrRaihanX/OneVpn/releases/latest"
         const val RELEASES_PAGE = "https://github.com/UrRaihanX/OneVpn/releases"
         const val RELEASES_LATEST_WEB = "https://github.com/UrRaihanX/OneVpn/releases/latest"

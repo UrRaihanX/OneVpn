@@ -106,7 +106,7 @@ class LeakChecker(
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use emptyList<ExternalDnsServer>() to null
-            val arr = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonArray
+            val arr = json.parseToJsonElement(IoSafety.readBodyBounded(resp.body, MAX_RESPONSE_BYTES)) as? JsonArray
                 ?: return@use emptyList<ExternalDnsServer>() to null
             val servers = ArrayList<ExternalDnsServer>()
             val seen = HashSet<String>()
@@ -146,7 +146,7 @@ class LeakChecker(
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val obj = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject ?: return@use null
+            val obj = json.parseToJsonElement(IoSafety.readBodyBounded(resp.body, MAX_RESPONSE_BYTES)) as? JsonObject ?: return@use null
             val ip = (obj["ip"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             if (ip.isBlank()) return@use null
             val city = (obj["city"] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -167,7 +167,7 @@ class LeakChecker(
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val obj = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject ?: return@use null
+            val obj = json.parseToJsonElement(IoSafety.readBodyBounded(resp.body, MAX_RESPONSE_BYTES)) as? JsonObject ?: return@use null
             val ip = (obj["ip"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             if (ip.isBlank()) return@use null
             LeakTestResult(publicIp = ip)
@@ -182,9 +182,13 @@ class LeakChecker(
             .build()
         v6Http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val obj = json.parseToJsonElement(resp.body?.string().orEmpty()) as? JsonObject ?: return@use null
+            val obj = json.parseToJsonElement(IoSafety.readBodyBounded(resp.body, MAX_RESPONSE_BYTES)) as? JsonObject ?: return@use null
             val ip = (obj["ip"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             ip.takeIf { it.contains(":") }
         }
     }.getOrNull()
+
+    private companion object {
+        const val MAX_RESPONSE_BYTES = 128L * 1024
+    }
 }
