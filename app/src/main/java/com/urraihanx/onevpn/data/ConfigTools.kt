@@ -14,24 +14,42 @@ object ConfigTools {
         "adguard" to listOf("94.140.14.14", "94.140.15.15"),
     )
 
-    private val blockedOvpnDirectives = setOf(
-        "script-security", "up", "down", "ipchange", "route-up", "route-pre-down",
-        "client-connect", "client-disconnect", "learn-address", "auth-user-pass-verify",
-        "tls-verify", "plugin", "management", "setenv", "setenv-safe", "askpass",
-        "pkcs11-providers", "engine", "config", "route", "route-ipv6", "route-nopull",
-        "redirect-gateway", "redirect-private", "dhcp-option",
-    )
-    private val pathOvpnDirectives = setOf(
-        "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "pkcs12",
-        "secret", "auth-user-pass",
-    )
     private val allowedInlineTags = setOf(
         "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs",
     )
-    private val weakCipherDirective = Regex(
-        """^\s*cipher\s+(bf-cbc|des-[^\s]+|rc2-[^\s]+|none)\b""",
-        RegexOption.IGNORE_CASE,
+    private val allowedCiphers = setOf(
+        "AES-128-GCM", "AES-192-GCM", "AES-256-GCM", "CHACHA20-POLY1305",
+        "AES-128-CBC", "AES-192-CBC", "AES-256-CBC",
+        "AES-128-CFB", "AES-256-CFB", "AES-128-OFB", "AES-256-OFB",
     )
+    private val allowedAuthDigests = setOf(
+        "SHA1", "SHA224", "SHA256", "SHA384", "SHA512",
+    )
+    private val allowedProtos = setOf(
+        "udp", "udp4", "udp6", "tcp", "tcp4", "tcp6",
+        "tcp-client", "tcp4-client", "tcp6-client",
+    )
+    private val safeNoArgDirectives = setOf(
+        "client", "tls-client", "nobind", "persist-key", "persist-tun",
+        "auth-nocache", "float", "fast-io", "remote-random",
+        "mute-replay-warnings", "tls-exit", "pull",
+    )
+    private val safeIntDirectives = setOf(
+        "verb", "mute", "tun-mtu", "mssfix", "fragment", "ping",
+        "ping-restart", "ping-exit", "reneg-sec", "hand-window",
+        "connect-retry-max", "connect-timeout", "explicit-exit-notify",
+        "rcvbuf", "sndbuf", "inactive", "key-direction",
+    )
+    private val safeCryptoLine = Regex(
+        """^(?:-----(?:BEGIN|END) [A-Za-z0-9 -]+-----|""" +
+            """[A-Za-z0-9+/=-]{1,256}|""" +
+            """(?:Proc-Type|DEK-Info):\s*[A-Za-z0-9,._ -]+|""" +
+            """#.*|\s*)$""",
+    )
+    private val safeHostRegex = Regex("""^[A-Za-z0-9.-]{1,253}$""")
+    private val safeDevRegex = Regex("""^tun\d*$""")
+    private val safeTlsCipherRegex = Regex("""^[A-Za-z0-9:_@+-]{3,512}$""")
+    private val safeX509NameRegex = Regex("""^[A-Za-z0-9._:=/* -]{1,256}$""")
     private val remoteLine = Regex("""^remote\s+([^\s#;]+)\s+(\d+)""", RegexOption.MULTILINE)
     private val wgScriptLine = Regex(
         """^\s*(PreUp|PostUp|PreDown|PostDown|SaveConfig|Table)\s*=.*$""",
@@ -71,52 +89,163 @@ object ConfigTools {
         Regex("^auth-user-pass\\b", RegexOption.MULTILINE).containsMatchIn(ovpn)
 
     /**
-     * Strips script and plugin directives, checks a `remote` exists, and adds modern
-     * cipher negotiation (BF-CBC only when the profile itself asks for it).
-     * @throws IllegalArgumentException when the profile has no usable remote.
+     * Filters an OpenVPN profile through a strict directive allowlist, skips all unknown
+     * inline blocks (such as `<connection>`), validates inline crypto blocks, verifies a
+     * valid `remote` exists, and enforces modern cipher negotiation.
+     * @throws IllegalArgumentException when the profile has no usable remote or uses TAP.
      */
     fun sanitizeOvpn(raw: String): String {
         val normalized = raw.replace("\r\n", "\n").replace('\r', '\n')
         val kept = ArrayList<String>()
-        var inlineTag: String? = null
+        var activeBlockTag: String? = null
+        var keepActiveBlock = false
         var inlineBuffer: MutableList<String>? = null
-        val tagPattern = Regex("""^<(/?)([A-Za-z0-9-]+)>$""")
+        val tagPattern = Regex("""^<(/?)([A-Za-z0-9_-]+)>$""")
+
         for (line in normalized.split('\n')) {
             val t = line.trim()
-            if (inlineTag != null) {
+            if (activeBlockTag != null) {
                 val closing = tagPattern.matchEntire(t)
                 if (closing != null && closing.groupValues[1] == "/" &&
-                    closing.groupValues[2].equals(inlineTag, ignoreCase = true)
+                    closing.groupValues[2].equals(activeBlockTag, ignoreCase = true)
                 ) {
-                    inlineBuffer?.add(line)
-                    kept.addAll(inlineBuffer.orEmpty())
-                    inlineTag = null
+                    if (keepActiveBlock) {
+                        inlineBuffer?.add("</$activeBlockTag>")
+                        kept.addAll(inlineBuffer.orEmpty())
+                    }
+                    activeBlockTag = null
+                    keepActiveBlock = false
                     inlineBuffer = null
-                } else inlineBuffer?.add(line)
+                } else if (keepActiveBlock && safeCryptoLine.matches(t)) {
+                    inlineBuffer?.add(t)
+                }
                 continue
             }
-            if (t.isEmpty() || t.startsWith("#") || t.startsWith(";")) {
-                kept.add(line)
-                continue
-            }
+            if (t.isEmpty() || t.startsWith("#") || t.startsWith(";")) continue
+
             val tag = tagPattern.matchEntire(t)
             if (tag != null) {
                 val closing = tag.groupValues[1] == "/"
                 val name = tag.groupValues[2].lowercase(Locale.ROOT)
-                if (!closing && name in allowedInlineTags) {
-                    inlineTag = name
-                    inlineBuffer = mutableListOf(line)
+                if (!closing) {
+                    activeBlockTag = name
+                    keepActiveBlock = name in allowedInlineTags
+                    inlineBuffer = if (keepActiveBlock) mutableListOf("<$name>") else null
                 }
                 continue
             }
+
             val tokens = t.split(Regex("\\s+"))
-            val directive = tokens.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
-            if (directive in blockedOvpnDirectives) continue
-            if (directive == "auth" && tokens.getOrNull(1)?.equals("none", ignoreCase = true) == true) continue
-            if (directive in pathOvpnDirectives && tokens.size > 1) continue
-            if (weakCipherDirective.containsMatchIn(line)) continue
-            kept.add(line)
+            val rawDirective = tokens.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+            val directive = if (rawDirective.startsWith("--")) rawDirective.substring(2) else rawDirective
+            val args = if (tokens.size > 1) tokens.subList(1, tokens.size) else emptyList()
+
+            when (directive) {
+                "dev" -> {
+                    val v = args.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+                    if (v.startsWith("tap")) throw IllegalArgumentException("TAP OpenVPN profiles are not supported.")
+                    if (args.size == 1 && safeDevRegex.matches(v)) kept.add("dev $v")
+                }
+                "dev-type" -> {
+                    val v = args.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+                    if (v == "tap") throw IllegalArgumentException("TAP OpenVPN profiles are not supported.")
+                    if (args.size == 1 && v == "tun") kept.add("dev-type tun")
+                }
+                "proto" -> {
+                    val v = args.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+                    if (args.size == 1 && v in allowedProtos) kept.add("proto $v")
+                }
+                "remote" -> {
+                    val host = args.getOrNull(0).orEmpty()
+                    val port = args.getOrNull(1)?.toIntOrNull()
+                    val proto = args.getOrNull(2)?.lowercase(Locale.ROOT)
+                    if (port != null && port in 1..65535 && safeHostRegex.matches(host)) {
+                        val suffix = if (proto != null && proto in allowedProtos) " $proto" else ""
+                        kept.add("remote $host $port$suffix")
+                    }
+                }
+                in safeNoArgDirectives -> {
+                    if (args.isEmpty()) kept.add(directive)
+                }
+                "resolv-retry" -> {
+                    val v = args.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
+                    val n = v.toIntOrNull()
+                    if (args.size == 1 && (v == "infinite" || (n != null && n in 0..3600))) {
+                        kept.add("resolv-retry $v")
+                    }
+                }
+                "keepalive" -> {
+                    val a = args.getOrNull(0)?.toIntOrNull()
+                    val b = args.getOrNull(1)?.toIntOrNull()
+                    if (args.size == 2 && a != null && b != null && a in 1..3600 && b in 1..3600) {
+                        kept.add("keepalive $a $b")
+                    }
+                }
+                "connect-retry" -> {
+                    val nums = args.mapNotNull { it.toIntOrNull() }
+                    if (args.size in 1..2 && nums.size == args.size && nums.all { it in 1..300 }) {
+                        kept.add("connect-retry " + nums.joinToString(" "))
+                    }
+                }
+                in safeIntDirectives -> {
+                    val n = args.firstOrNull()?.toIntOrNull()
+                    if (args.size == 1 && n != null && n in 0..10_000_000) {
+                        if (directive != "key-direction" || n in 0..1) {
+                            kept.add("$directive $n")
+                        }
+                    }
+                }
+                "cipher" -> {
+                    val c = args.firstOrNull()?.uppercase(Locale.ROOT).orEmpty()
+                    if (args.size == 1 && c in allowedCiphers) kept.add("cipher $c")
+                }
+                "auth" -> {
+                    val a = args.firstOrNull()?.uppercase(Locale.ROOT).orEmpty()
+                    if (args.size == 1 && a in allowedAuthDigests) kept.add("auth $a")
+                }
+                "remote-cert-tls", "ns-cert-type" -> {
+                    if (args.size == 1 && args[0].equals("server", ignoreCase = true)) {
+                        kept.add("$directive server")
+                    }
+                }
+                "tls-version-min", "tls-version-max" -> {
+                    val v = args.firstOrNull().orEmpty()
+                    if (args.size == 1 && (v == "1.2" || v == "1.3")) kept.add("$directive $v")
+                }
+                "tls-cipher", "tls-ciphersuites" -> {
+                    val v = args.firstOrNull().orEmpty()
+                    if (args.size == 1 && safeTlsCipherRegex.matches(v)) kept.add("$directive $v")
+                }
+                "verify-x509-name" -> {
+                    val joined = args.joinToString(" ")
+                    if (args.isNotEmpty() && safeX509NameRegex.matches(joined)) {
+                        kept.add("verify-x509-name $joined")
+                    }
+                }
+                "auth-user-pass" -> {
+                    // Bare directive only; never allow a credential file path.
+                    if (args.isEmpty()) kept.add("auth-user-pass")
+                }
+                "redirect-gateway" -> {
+                    val safeFlags = args.map { it.lowercase(Locale.ROOT) }
+                        .filter { it in setOf("def1", "bypass-dhcp", "autolocal", "local") }
+                    kept.add(("redirect-gateway " + safeFlags.joinToString(" ")).trim())
+                }
+                "pull-filter" -> {
+                    val lowered = t.lowercase(Locale.ROOT)
+                    if (lowered == """pull-filter ignore "route-ipv6"""" ||
+                        lowered == """pull-filter ignore "ifconfig-ipv6"""" ||
+                        lowered == """pull-filter ignore "dhcp-option dns""""
+                    ) {
+                        kept.add(t)
+                    }
+                }
+                // All unlisted directives (log, writepid, status, management*, daemon,
+                // http-proxy*, socks-proxy*, script-security, up, down, plugin, config,
+                // route, dhcp-option, setenv, compress, etc.) are dropped.
+            }
         }
+
         var cfg = kept.joinToString("\n").trim()
         require(extractRemote(cfg) != null) { "Invalid .ovpn: missing valid remote host/port." }
 

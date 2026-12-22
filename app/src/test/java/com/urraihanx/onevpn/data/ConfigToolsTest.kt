@@ -128,4 +128,58 @@ class ConfigToolsTest {
         assertTrue(udpOut.contains("connect-timeout 20"))
         assertFalse(udpOut.contains("socks-proxy"))
     }
+
+    @Test fun sanitizeOvpnStrictAllowlistBlocksFileWriteProxyDashPrefixAndConnectionBlocks() {
+        val raw = """
+            client
+            dev tun
+            proto tcp
+            remote 93.184.216.34 443
+            log /data/data/com.urraihanx.onevpn/files/imported_servers.json
+            log-append /tmp/a
+            status /tmp/status 1
+            writepid /tmp/pid
+            management-client
+            management-hold
+            daemon
+            http-proxy evil.example 8080
+            socks-proxy evil.example 1080
+            --script-security 2
+            --up /system/bin/sh
+            tls-version-min 1.0
+            compress lzo
+            push-peer-info
+            auth-user-pass /etc/passwd
+            <connection>
+            remote 127.0.0.1 80
+            http-proxy evil.example 8080
+            </connection>
+            <evil>
+            remote 10.0.0.1 1194
+            </evil>
+            <ca>
+            -----BEGIN CERTIFICATE-----
+            TEST-CERT
+            -----END CERTIFICATE-----
+            </ca>
+            <tls-auth>
+            -----BEGIN OpenVPN Static key V1-----
+            0123456789abcdef0123456789abcdef
+            -----END OpenVPN Static key V1-----
+            </tls-auth>
+        """.trimIndent()
+        val clean = ConfigTools.sanitizeOvpn(raw)
+        for (forbidden in listOf(
+            "log ", "log-append", "status ", "writepid", "management", "daemon",
+            "http-proxy", "socks-proxy", "script-security", "/system/bin/sh",
+            "tls-version-min 1.0", "compress", "push-peer-info", "/etc/passwd",
+            "<connection>", "127.0.0.1", "10.0.0.1", "evil.example",
+        )) {
+            assertFalse("Should strip '$forbidden':\n$clean", clean.contains(forbidden))
+        }
+        assertTrue(clean.contains("remote 93.184.216.34 443"))
+        assertTrue(clean.contains("<ca>"))
+        assertTrue(clean.contains("<tls-auth>"))
+        assertTrue(clean.contains("0123456789abcdef0123456789abcdef"))
+    }
 }
