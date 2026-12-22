@@ -3,6 +3,7 @@ package com.urraihanx.onevpn.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.AppLog
 import com.urraihanx.onevpn.data.ConfigTools
 import com.urraihanx.onevpn.data.Prefs
@@ -92,7 +93,7 @@ class VpnController(
     /** The tunnel dropped while the phone had no network; reconnect as soon as one is back. */
     private var awaitingNetwork = false
 
-    /** An auto-connect (boot, Wi-Fi trigger) that found no reachable server, usually because the network was not up yet. */
+    /** An auto-connect (launch, tile, shortcut) that found no reachable server, usually because the network was not up yet. */
     private var preferredRetry: String? = null
 
     /** Updated by [NetworkWatcher]. */
@@ -139,7 +140,7 @@ class VpnController(
             _state.update { it.reset() }
             return
         }
-        _state.update { it.copy(stage = Stage.DISCONNECTING, detail = "Closing tunnel") }
+        _state.update { it.copy(stage = Stage.DISCONNECTING, detail = app.getString(R.string.detail_closing_tunnel)) }
         engine.stop()
     }
 
@@ -152,7 +153,7 @@ class VpnController(
 
     /**
      * Connects to the last used server, or picks one with Smart Server Selection.
-     * Used by launch, boot, the tile and untrusted Wi-Fi. When [allowPrompt] is false and the
+     * Used by launch, the Quick Settings tile, and the app shortcut. When [allowPrompt] is false and the
      * VPN permission is still missing, it reports that instead of opening a dialog nobody can see.
      */
     fun connectPreferred(reason: String, allowPrompt: Boolean = true) {
@@ -253,7 +254,7 @@ class VpnController(
             if (!isAutoRetry) autoRetries = 0
             settings.update { it.copy(selectedId = server.id) }
             _state.update {
-                VpnUiState(stage = Stage.PREPARING, detail = "Preparing profile", server = server)
+                VpnUiState(stage = Stage.PREPARING, detail = app.getString(R.string.detail_preparing_profile), server = server)
             }
             startTimeout()
 
@@ -275,7 +276,7 @@ class VpnController(
 
             val permission = VpnService.prepare(app)
             if (permission != null && !allowPrompt) {
-                // No screen to show the system dialog on (boot, tile, Wi-Fi trigger).
+                // No screen to show the system dialog on (e.g., Quick Settings tile).
                 cancelTimeout()
                 fail("VPN permission is needed. Open OneVPN once and allow it.", ErrorKind.PERMISSION)
                 _state.update { it.reset(keepError = true) }
@@ -285,7 +286,7 @@ class VpnController(
                 // The timer must not run while the system dialog is open.
                 cancelTimeout()
                 pending = Pending(server, config)
-                _state.update { it.copy(detail = "Waiting for VPN permission") }
+                _state.update { it.copy(detail = app.getString(R.string.detail_waiting_permission)) }
                 _permissionRequests.tryEmit(permission)
                 return@withLock
             }
@@ -464,7 +465,7 @@ class VpnController(
                     _state.update { it.reset(keepError = true) }
                     if (timedOutServer != null && !timedOutServer.imported) scheduleFailover()
                 } else {
-                    _state.update { it.copy(stage = Stage.DISCONNECTING, detail = "Closing tunnel") }
+                    _state.update { it.copy(stage = Stage.DISCONNECTING, detail = app.getString(R.string.detail_closing_tunnel)) }
                     engine.stop()
                 }
             }

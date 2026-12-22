@@ -248,6 +248,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTheme(mode: ThemeMode) = change { it.copy(theme = mode) }
     fun setAccent(key: String) = change { it.copy(accent = key) }
+    fun setDynamicColor(on: Boolean) = change { it.copy(dynamicColor = on) }
     fun setAnimations(on: Boolean) = change { it.copy(animations = on) }
     fun setHaptics(on: Boolean) = change { it.copy(haptics = on) }
     fun setSound(on: Boolean) = change { it.copy(sound = on) }

@@ -44,7 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +70,7 @@ import com.urraihanx.onevpn.data.SplitMode
 
 @Composable
 fun DnsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
-    val pending by vm.pendingReconnect.collectAsState()
+    val pending by vm.pendingReconnect.collectAsStateWithLifecycle()
     var primary by rememberSaveable { mutableStateOf(prefs.customDns1) }
     var secondary by rememberSaveable { mutableStateOf(prefs.customDns2) }
     var editingCustom by rememberSaveable { mutableStateOf(prefs.dnsMode == DNS_CUSTOM) }
@@ -152,7 +152,7 @@ private fun DnsField(label: String, hint: String, value: String, error: Boolean,
 
 @Composable
 fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
-    val pending by vm.pendingReconnect.collectAsState()
+    val pending by vm.pendingReconnect.collectAsStateWithLifecycle()
     var type by rememberSaveable { mutableStateOf(prefs.proxyType) }
     var host by rememberSaveable { mutableStateOf(prefs.proxyHost) }
     var port by rememberSaveable { mutableStateOf(if (prefs.proxyPort > 0) prefs.proxyPort.toString() else "") }
@@ -274,8 +274,8 @@ fun ProxyPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 
 @Composable
 fun SplitPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
-    val pending by vm.pendingReconnect.collectAsState()
-    val appsState by vm.apps.collectAsState()
+    val pending by vm.pendingReconnect.collectAsStateWithLifecycle()
+    val appsState by vm.apps.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     val on = prefs.splitMode != SplitMode.OFF

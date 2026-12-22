@@ -1,0 +1,131 @@
+package com.urraihanx.onevpn.data
+
+import com.urraihanx.onevpn.vpn.ProxyConfig
+import com.urraihanx.onevpn.vpn.TunnelOptions
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConfigToolsTest {
+
+    @Test fun detectTypeRecognizesWireGuardAndOpenVpn() {
+        val wg = "[Interface]\nPrivateKey = abc\n[Peer]\nPublicKey = def"
+        val ovpn = "client\nremote vpn.example.com 1194\nproto udp"
+        assertEquals(VpnType.WIREGUARD, ConfigTools.detectType(wg))
+        assertEquals(VpnType.OPENVPN, ConfigTools.detectType(ovpn))
+        assertNull(ConfigTools.detectType("just random text"))
+    }
+
+    @Test fun extractRemoteAndProtocol() {
+        val ovpn = "client\nproto tcp\nremote 203.0.113.10 443\n"
+        assertEquals("203.0.113.10" to 443, ConfigTools.extractRemote(ovpn))
+        assertEquals("TCP", ConfigTools.extractProtocol(ovpn, "UDP"))
+        assertNull(ConfigTools.extractRemote("remote 203.0.113.10 99999"))
+    }
+
+    @Test fun sanitizeOvpnStripsDangerousDirectivesAndEnforcesSafeCiphers() {
+        val raw = """
+            client
+            dev tun
+            proto udp
+            remote 198.51.100.5 1194
+            script-security 2
+            up /system/bin/sh
+            down /system/bin/sh
+            plugin /tmp/evil.so
+            cipher BF-CBC
+            auth none
+            ca /etc/passwd
+            <ca>
+            -----BEGIN CERTIFICATE-----
+            TEST
+            -----END CERTIFICATE-----
+            </ca>
+        """.trimIndent()
+        val clean = ConfigTools.sanitizeOvpn(raw)
+        assertFalse(clean.contains("script-security"))
+        assertFalse(clean.contains("up /system/bin/sh"))
+        assertFalse(clean.contains("plugin /tmp/evil.so"))
+        assertFalse(clean.contains("BF-CBC"))
+        assertFalse(clean.contains("auth none"))
+        assertFalse(clean.contains("ca /etc/passwd"))
+        assertTrue(clean.contains("<ca>"))
+        assertTrue(clean.contains("data-ciphers AES-256-GCM:"))
+        assertTrue(clean.contains("data-ciphers-fallback AES-256-GCM"))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sanitizeOvpnRejectsMissingRemote() {
+        ConfigTools.sanitizeOvpn("client\ndev tun\n")
+    }
+
+    @Test fun sanitizeWireGuardStripsHookLines() {
+        val raw = """
+            [Interface]
+            PrivateKey = secret
+            PostUp = iptables -A FORWARD
+            PreDown = echo bye
+            [Peer]
+            PublicKey = pub
+            Endpoint = 198.51.100.7:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        val clean = ConfigTools.sanitizeWireGuard(raw)
+        assertFalse(clean.contains("PostUp"))
+        assertFalse(clean.contains("PreDown"))
+        assertEquals("198.51.100.7" to 51820, ConfigTools.extractWireGuardEndpoint(clean))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sanitizeWireGuardRejectsMissingPrivateKey() {
+        ConfigTools.sanitizeWireGuard("[Interface]\n[Peer]\nPublicKey = abc")
+    }
+
+    @Test fun dnsAndProxyHostValidation() {
+        assertTrue(ConfigTools.isValidDns("1.1.1.1"))
+        assertTrue(ConfigTools.isValidDns("2606:4700:4700::1111"))
+        assertFalse(ConfigTools.isValidDns("0.0.0.0"))
+        assertFalse(ConfigTools.isValidDns("dns.google"))
+        assertTrue(ConfigTools.isValidProxyHost("proxy.example.com"))
+        assertTrue(ConfigTools.isValidProxyHost("192.0.2.1"))
+        assertFalse(ConfigTools.isValidProxyHost("bad host name"))
+    }
+
+    @Test fun applyWireGuardTunnelHandlesSplitHalfIpv6AndKeepalive() {
+        val base = """
+            [Interface]
+            PrivateKey = key
+            [Peer]
+            PublicKey = pub
+            Endpoint = 198.51.100.9:51820
+            AllowedIPs = 0.0.0.0/1, 128.0.0.0/1
+        """.trimIndent()
+        val out = ConfigTools.applyWireGuardTunnel(
+            base,
+            TunnelOptions(
+                dns = listOf("1.1.1.1"),
+                blockIpv6 = true,
+                mtu = 1280,
+                wireGuardKeepaliveSec = 25,
+            ),
+        )
+        assertTrue(out.contains("DNS = 1.1.1.1"))
+        assertTrue(out.contains("MTU = 1280"))
+        assertTrue(out.contains("::/0"))
+        assertTrue(out.contains("PersistentKeepalive = 25"))
+    }
+
+    @Test fun applyOpenVpnOptionsAddsTimeoutAndTcpProxyOnly() {
+        val tcp = "client\nproto tcp\nremote 198.51.100.1 443\n"
+        val udp = "client\nproto udp\nremote 198.51.100.1 1194\n"
+        val proxy = ProxyConfig(ProxyType.SOCKS5, "127.0.0.1", 1080)
+        val tcpOut = ConfigTools.applyOpenVpnOptions(tcp, proxy, 20)
+        val udpOut = ConfigTools.applyOpenVpnOptions(udp, proxy, 20)
+        assertTrue(tcpOut.contains("connect-timeout 20"))
+        assertTrue(tcpOut.contains("socks-proxy 127.0.0.1 1080"))
+        assertTrue(udpOut.contains("connect-timeout 20"))
+        assertFalse(udpOut.contains("socks-proxy"))
+    }
+}

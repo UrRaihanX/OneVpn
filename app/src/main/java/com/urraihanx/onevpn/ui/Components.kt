@@ -319,7 +319,7 @@ fun SegmentedChips(
                 Modifier
                     .offset { IntOffset(x.roundToInt(), 0) }
                     .width(with(density) { w.toDp() })
-                    .height(36.dp)
+                    .height(44.dp)
                     .clip(OvShape.pill)
                     .background(Ov.accent.copy(alpha = Tint.medium))
                     .border(1.dp, Ov.accent.copy(alpha = Tint.border), OvShape.pill),
@@ -331,7 +331,7 @@ fun SegmentedChips(
                 Box(
                     Modifier
                         .onSizeChanged { widths[index] = it.width }
-                        .height(36.dp)
+                        .height(44.dp)
                         .clip(OvShape.pill)
                         .selectable(selected = on, role = Role.Tab) {
                             haptic()

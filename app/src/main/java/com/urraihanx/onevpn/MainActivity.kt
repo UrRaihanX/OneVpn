@@ -1,6 +1,7 @@
 package com.urraihanx.onevpn
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
@@ -20,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.urraihanx.onevpn.ui.SplashOverlay
 import com.urraihanx.onevpn.ui.UpdateDialog
 import com.urraihanx.onevpn.ui.isDarkTheme
 import com.urraihanx.onevpn.ui.paletteFor
+import com.urraihanx.onevpn.ui.paletteWithDynamic
 import com.urraihanx.onevpn.vpn.Stage
 
 class MainActivity : AppCompatActivity() {
@@ -50,12 +52,18 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Cold start only; a language change recreates the Activity with a saved state and must not reconnect.
-        if (savedInstanceState == null) viewModel.onAppLaunched()
+        if (savedInstanceState == null) {
+            if (intent?.action == ACTION_QUICK_CONNECT) {
+                viewModel.controller.connectPreferred(reason = "app shortcut")
+            } else {
+                viewModel.onAppLaunched()
+            }
+        }
         setContent {
-            val prefs by viewModel.prefs.collectAsState()
+            val prefs by viewModel.prefs.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val dark = isDarkTheme(prefs.theme, systemDark)
-            val palette = paletteFor(prefs.theme, prefs.accent, systemDark)
+            val palette = paletteWithDynamic(paletteFor(prefs.theme, prefs.accent, systemDark), prefs.dynamicColor, this)
 
             // Status and navigation bar icons follow the chosen theme, not the phone's.
             DisposableEffect(dark) {
@@ -87,6 +95,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_QUICK_CONNECT) {
+            viewModel.controller.connectPreferred(reason = "app shortcut")
         }
     }
 
@@ -131,9 +147,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val vpn by controller.state.collectAsStateWithLifecycle()
+        val list by vm.list.collectAsStateWithLifecycle()
+        val prefs by vm.prefs.collectAsStateWithLifecycle()
+
         // Haptic and sound on connect and disconnect.
         val view = LocalView.current
-        val stage = controller.state.collectAsState().value.stage
+        val stage = vpn.stage
         var previous by remember { mutableStateOf(stage) }
         LaunchedEffect(stage) {
             val p = viewModel.prefs.value
@@ -147,8 +167,8 @@ class MainActivity : AppCompatActivity() {
             previous = stage
         }
 
-        val update by settingsViewModel.update.collectAsState()
-        val updateDialogVisible by settingsViewModel.updateDialogVisible.collectAsState()
+        val update by settingsViewModel.update.collectAsStateWithLifecycle()
+        val updateDialogVisible by settingsViewModel.updateDialogVisible.collectAsStateWithLifecycle()
         if (updateDialogVisible) {
             (update as? UpdateResult.Available)?.let { available ->
                 UpdateDialog(available, settingsViewModel::dismissUpdate) { settingsViewModel.downloadUpdate(available) }
@@ -158,10 +178,6 @@ class MainActivity : AppCompatActivity() {
         val importPicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
         ) { uri -> if (uri != null) vm.importFrom(uri) }
-
-        val vpn by controller.state.collectAsState()
-        val list by vm.list.collectAsState()
-        val prefs by vm.prefs.collectAsState()
         AppRoot(
             vpn = vpn,
             list = list,
@@ -170,5 +186,9 @@ class MainActivity : AppCompatActivity() {
             sv = settingsViewModel,
             onImport = { importPicker.launch(arrayOf("*/*")) },
         )
+    }
+
+    companion object {
+        const val ACTION_QUICK_CONNECT = "com.urraihanx.onevpn.action.QUICK_CONNECT"
     }
 }

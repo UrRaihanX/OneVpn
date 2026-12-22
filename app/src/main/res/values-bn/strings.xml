@@ -274,4 +274,16 @@
     <string name="battery_status_unrestricted">আনরেস্ট্রিক্টেড</string>
     <string name="battery_status_optimized">অপ্টিমাইজড</string>
     <string name="leak_run_test">IP ও DNS টেস্ট চালান</string>
+    <string name="set_always_on_vpn_value">শুধু OpenVPN</string>
+    <string name="shortcut_quick_connect_short">কুইক কানেক্ট</string>
+    <string name="shortcut_quick_connect_long">VPN-এ কুইক কানেক্ট</string>
+    <string name="dynamic_color">ডাইনামিক কালার</string>
+    <string name="dynamic_color_sub">ওয়ালপেপারের রঙের সাথে অ্যাকসেন্ট মেলান (Android 12+)</string>
+    <string name="notif_status_protected">সুরক্ষিত</string>
+    <string name="notif_status_disconnecting">ডিসকানেক্ট হচ্ছে</string>
+    <string name="notif_status_reconnecting">পুনরায় কানেক্ট হচ্ছে</string>
+    <string name="notif_status_connecting">কানেক্ট হচ্ছে</string>
+    <string name="detail_closing_tunnel">টানেল বন্ধ হচ্ছে</string>
+    <string name="detail_preparing_profile">প্রোফাইল প্রস্তুত হচ্ছে</string>
+    <string name="detail_waiting_permission">VPN অনুমতির অপেক্ষায়</string>
 </resources>

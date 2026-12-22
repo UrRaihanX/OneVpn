@@ -26,7 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +47,8 @@ fun ActivityScreen(
     vm: MainViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val leak by vm.leakTest.collectAsState()
-    val prefs by vm.prefs.collectAsState()
+    val leak by vm.leakTest.collectAsStateWithLifecycle()
+    val prefs by vm.prefs.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(vpn.isConnected, vpn.connectedAtMs) {

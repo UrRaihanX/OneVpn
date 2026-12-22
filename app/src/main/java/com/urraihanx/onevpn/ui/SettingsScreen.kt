@@ -56,7 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -213,9 +213,9 @@ private fun Hub(
     onCacheCleared: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val pending by vm.pendingReconnect.collectAsState()
-    val device by vm.device.collectAsState()
-    val cacheBytes by vm.cacheBytes.collectAsState()
+    val pending by vm.pendingReconnect.collectAsStateWithLifecycle()
+    val device by vm.device.collectAsStateWithLifecycle()
+    val cacheBytes by vm.cacheBytes.collectAsStateWithLifecycle()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -260,6 +260,7 @@ private fun Hub(
             CompactNavRow(
                 icon = Icons.Filled.VerifiedUser,
                 title = stringResource(R.string.set_always_on_vpn),
+                value = stringResource(R.string.set_always_on_vpn_value),
                 onClick = {
                     if (!ctx.openExternal(DeviceState.vpnSettingsIntent())) {
                         vm.toast(R.string.msg_cannot_open_settings)

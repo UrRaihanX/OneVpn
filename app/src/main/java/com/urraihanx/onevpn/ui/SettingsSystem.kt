@@ -37,7 +37,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import android.os.Build
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,7 +118,7 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownlo
 @Composable
 fun LogsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val version by AppLog.version.collectAsState()
+    val version by AppLog.version.collectAsStateWithLifecycle()
     val lines = remember(version) { AppLog.snapshot() }
     val listState = rememberLazyListState()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -249,6 +250,15 @@ fun AppearancePage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                RowDivider()
+                SwitchRow(
+                    stringResource(R.string.dynamic_color),
+                    stringResource(R.string.dynamic_color_sub),
+                    prefs.dynamicColor,
+                    onChange = vm::setDynamicColor,
+                )
+            }
             RowDivider()
             SwitchRow(stringResource(R.string.animations), null, prefs.animations, onChange = vm::setAnimations)
         }
@@ -269,8 +279,8 @@ fun AppearancePage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 @Composable
 fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val update by vm.update.collectAsState()
-    val download by vm.updateDownload.collectAsState()
+    val update by vm.update.collectAsStateWithLifecycle()
+    val download by vm.updateDownload.collectAsStateWithLifecycle()
     val checking = update is UpdateResult.Checking
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

@@ -86,10 +86,10 @@ class StatusService : Service() {
     private fun build(s: VpnUiState): Notification {
         val name = s.server?.let { "${it.flag} ${it.country} • ${it.name}" } ?: "OneVPN"
         val title = when (s.stage) {
-            Stage.CONNECTED -> "Protected"
-            Stage.DISCONNECTING -> "Disconnecting"
-            Stage.RECONNECTING -> "Reconnecting"
-            else -> "Connecting"
+            Stage.CONNECTED -> getString(R.string.notif_status_protected)
+            Stage.DISCONNECTING -> getString(R.string.notif_status_disconnecting)
+            Stage.RECONNECTING -> getString(R.string.notif_status_reconnecting)
+            else -> getString(R.string.notif_status_connecting)
         }
         val showSpeed = (application as OneVpnApp).settings.current.liveSpeedNotification
         val text = if (s.isConnected && showSpeed) {

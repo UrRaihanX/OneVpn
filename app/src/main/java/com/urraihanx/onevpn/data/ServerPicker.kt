@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Picks the server for Quick Connect, boot, tile, untrusted Wi-Fi and the launch auto-connect.
+ * Picks the server for Quick Connect, the Quick Settings tile, app shortcut, and launch auto-connect.
  * Lives in the data layer so none of those need a ViewModel. Honors Protocol settings and
  * the Smart Server Selection mode.
  */

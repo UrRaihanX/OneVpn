@@ -1,5 +1,7 @@
 package com.urraihanx.onevpn.ui
 
+import android.content.Context
+import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -7,6 +9,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,6 +137,17 @@ fun paletteFor(mode: ThemeMode, accentKey: String, systemDark: Boolean): Palette
         isDarkTheme(mode, systemDark) -> navy(a.onDark, a.pairDark)
         else -> light(a.onLight, a.pairLight)
     }
+}
+
+/** Applies Android 12+ Material You dynamic accent colors on top of [base] when enabled. */
+fun paletteWithDynamic(base: Palette, dynamicColor: Boolean, context: Context): Palette {
+    if (!dynamicColor || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return base
+    val scheme = if (base.isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    return base.copy(
+        accent = scheme.primary,
+        accent2 = scheme.secondary,
+        onAccent = scheme.onPrimary,
+    )
 }
 
 /**

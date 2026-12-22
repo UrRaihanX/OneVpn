@@ -16,9 +16,12 @@ android {
         versionCode = 5
         versionName = "2.0.2"
 
-        // Phone-universal APK: real phones only, no x86 emulator bloat.
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        // Phone-universal APK by default; pass -PabiSplits=true for per-ABI release APKs.
+        val enableAbiSplits = project.findProperty("abiSplits")?.toString()?.toBoolean() == true
+        if (!enableAbiSplits) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
         resourceConfigurations += setOf("en", "bn")
     }
@@ -31,6 +34,17 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    if (project.findProperty("abiSplits")?.toString()?.toBoolean() == true) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = true
             }
         }
     }

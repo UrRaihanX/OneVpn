@@ -39,6 +39,9 @@ jobs:
             echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
             echo "mode=release" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::KEYSTORE_BASE64 secret is required for tagged release builds (${GITHUB_REF}). Refusing debug-fallback signing."
+            exit 1
           else
             echo "path=" >> "$GITHUB_OUTPUT"
             echo "mode=debug-fallback" >> "$GITHUB_OUTPUT"

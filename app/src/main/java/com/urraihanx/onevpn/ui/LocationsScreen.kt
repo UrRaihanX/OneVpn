@@ -367,7 +367,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
                 if (query.isNotEmpty()) {
                     Box(
                         Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(OvShape.pill)
                             .clickable(role = Role.Button) { onChange("") },
                         contentAlignment = Alignment.Center,

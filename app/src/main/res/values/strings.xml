@@ -274,4 +274,16 @@
     <string name="battery_status_unrestricted">Unrestricted</string>
     <string name="battery_status_optimized">Optimized</string>
     <string name="leak_run_test">Run IP &amp; DNS Test</string>
+    <string name="set_always_on_vpn_value">OpenVPN only</string>
+    <string name="shortcut_quick_connect_short">Quick Connect</string>
+    <string name="shortcut_quick_connect_long">Quick Connect to VPN</string>
+    <string name="dynamic_color">Dynamic color</string>
+    <string name="dynamic_color_sub">Match accent to your wallpaper (Android 12+)</string>
+    <string name="notif_status_protected">Protected</string>
+    <string name="notif_status_disconnecting">Disconnecting</string>
+    <string name="notif_status_reconnecting">Reconnecting</string>
+    <string name="notif_status_connecting">Connecting</string>
+    <string name="detail_closing_tunnel">Closing tunnel</string>
+    <string name="detail_preparing_profile">Preparing profile</string>
+    <string name="detail_waiting_permission">Waiting for VPN permission</string>
 </resources>

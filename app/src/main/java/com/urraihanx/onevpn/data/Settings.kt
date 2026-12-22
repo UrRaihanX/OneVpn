@@ -109,6 +109,7 @@ data class Prefs(
     // App
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val accent: String = "cyan",
+    val dynamicColor: Boolean = false,
     val animations: Boolean = true,
     val haptics: Boolean = true,
     val sound: Boolean = false,
@@ -202,6 +203,7 @@ class Settings(context: Context) {
 
         theme = enumOf(sp.getString("theme", null), ThemeMode.SYSTEM),
         accent = sp.getString("accent", "cyan") ?: "cyan",
+        dynamicColor = sp.getBoolean("dynamic_color", false),
         animations = sp.getBoolean("animations", true),
         haptics = sp.getBoolean("haptics", true),
         sound = sp.getBoolean("sound", false),
@@ -249,6 +251,7 @@ class Settings(context: Context) {
 
             .putString("theme", p.theme.name)
             .putString("accent", p.accent)
+            .putBoolean("dynamic_color", p.dynamicColor)
             .putBoolean("animations", p.animations)
             .putBoolean("haptics", p.haptics)
             .putBoolean("sound", p.sound)

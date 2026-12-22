@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_connect"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_vpn"
+        android:shortcutShortLabel="@string/shortcut_quick_connect_short"
+        android:shortcutLongLabel="@string/shortcut_quick_connect_long">
+        <intent
+            android:action="com.urraihanx.onevpn.action.QUICK_CONNECT"
+            android:targetPackage="com.urraihanx.onevpn"
+            android:targetClass="com.urraihanx.onevpn.MainActivity" />
+    </shortcut>
+</shortcuts>
