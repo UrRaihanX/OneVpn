@@ -104,5 +104,19 @@
             android:foregroundServiceType="systemExempted"
             android:permission="android.permission.BIND_VPN_SERVICE"
             tools:node="merge" />
+
+        <!-- Lock down library-provided activities so external apps cannot launch them directly. -->
+        <activity
+            android:name="de.blinkt.openvpn.VPNHelper"
+            android:exported="false"
+            tools:node="merge" />
+        <activity
+            android:name="de.blinkt.openvpn.LaunchVPN"
+            android:exported="false"
+            tools:node="merge" />
+        <activity
+            android:name="de.blinkt.openvpn.DisconnectVPNActivity"
+            android:exported="false"
+            tools:node="merge" />
     </application>
 </manifest>
