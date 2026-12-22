@@ -17,6 +17,9 @@ import com.urraihanx.onevpn.MainActivity
 import com.urraihanx.onevpn.OneVpnApp
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.AppLog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * App-level kill switch. When a tunnel drops by itself this service takes over the VPN
@@ -75,7 +78,7 @@ class KillSwitchService : VpnService() {
             release()
             return START_NOT_STICKY
         }
-        active = true
+        setActiveState(true)
         return START_NOT_STICKY
     }
 
@@ -88,14 +91,14 @@ class KillSwitchService : VpnService() {
 
     override fun onDestroy() {
         closeInterface()
-        active = false
+        setActiveState(false)
         startRequested = false
         super.onDestroy()
     }
 
     private fun release() {
         closeInterface()
-        active = false
+        setActiveState(false)
         startRequested = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -162,6 +165,9 @@ class KillSwitchService : VpnService() {
         private const val ACTION_UNBLOCK_USER = "com.urraihanx.onevpn.KILL_SWITCH_UNBLOCK_USER"
         private const val ACTION_RECONNECT = "com.urraihanx.onevpn.KILL_SWITCH_RECONNECT"
 
+        private val _activeFlow = MutableStateFlow(false)
+        val activeFlow: StateFlow<Boolean> = _activeFlow.asStateFlow()
+
         /** True while the blackhole interface is up. */
         @Volatile
         var active: Boolean = false
@@ -169,6 +175,11 @@ class KillSwitchService : VpnService() {
 
         @Volatile
         private var startRequested: Boolean = false
+
+        private fun setActiveState(isActive: Boolean) {
+            active = isActive
+            _activeFlow.value = isActive
+        }
 
         fun start(context: Context) {
             startRequested = true

@@ -29,12 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.GppMaybe
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,12 +58,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.urraihanx.onevpn.R
 import com.urraihanx.onevpn.data.Prefs
 import com.urraihanx.onevpn.data.Server
 import com.urraihanx.onevpn.data.TransportPreference
 import com.urraihanx.onevpn.data.VpnPreference
 import com.urraihanx.onevpn.vpn.ErrorKind
+import com.urraihanx.onevpn.vpn.KillSwitchService
 import com.urraihanx.onevpn.vpn.Stage
 import com.urraihanx.onevpn.vpn.VpnUiState
 import kotlinx.coroutines.delay
@@ -76,6 +80,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val shown: Server? = vpn.server ?: list.selected(prefs.selectedId)
+    val killSwitchActive by KillSwitchService.activeFlow.collectAsStateWithLifecycle()
     var showStats by rememberSaveable { mutableStateOf(false) }
 
     val config = LocalConfiguration.current
@@ -118,6 +123,17 @@ fun HomeScreen(
 
     Column(modifier.fillMaxSize()) {
         BrandBar()
+        AnimatedVisibility(
+            visible = killSwitchActive && vpn.isIdle,
+            enter = fadeIn(tween(motionMs(Motion.base))) + slideInVertically(tween(motionMs(Motion.base))) { -it / 2 },
+            exit = fadeOut(tween(motionMs(Motion.fast))) + slideOutVertically(tween(motionMs(Motion.fast))) { -it / 2 },
+        ) {
+            KillSwitchBanner(
+                onReconnect = { shown?.let { vm.connect(it) } ?: vm.connectFastest() },
+                onUnblock = { vm.controller.releaseKillSwitch() },
+                modifier = Modifier.padding(horizontal = Space.gutter, vertical = Space.sm),
+            )
+        }
         AnimatedVisibility(
             visible = vpn.error != null,
             enter = fadeIn(tween(motionMs(Motion.base))) + slideInVertically(tween(motionMs(Motion.base))) { -it / 2 },
@@ -425,6 +441,52 @@ private fun TrafficPanel(vpn: VpnUiState, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.align(Alignment.Center),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KillSwitchBanner(
+    onReconnect: () -> Unit,
+    onUnblock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(OvShape.lg)
+            .background(Ov.amber.copy(alpha = Tint.soft))
+            .border(1.dp, Ov.amber.copy(alpha = Tint.border), OvShape.lg)
+            .padding(start = Space.lg, end = Space.sm, top = Space.md, bottom = Space.xs),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Filled.GppMaybe,
+                contentDescription = null,
+                tint = Ov.amber,
+                modifier = Modifier.padding(top = 2.dp).size(IconSize.md),
+            )
+            Spacer(Modifier.width(Space.md))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.kill_switch_notification_title),
+                    color = Ov.text,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.kill_switch_notification_text),
+                    color = Ov.dim,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onUnblock) {
+                Text(stringResource(R.string.action_unblock), color = Ov.dim, style = MaterialTheme.typography.labelLarge)
+            }
+            TextButton(onClick = onReconnect) {
+                Text(stringResource(R.string.action_reconnect), color = Ov.accent, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
