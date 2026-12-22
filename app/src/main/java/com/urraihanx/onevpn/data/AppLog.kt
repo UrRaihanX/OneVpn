@@ -18,7 +18,9 @@ object AppLog {
     private val lock = Any()
     private val lines = ArrayDeque<String>()
     private val time = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
-    private val secret = Regex("""(?i)\b(privatekey|presharedkey|password|passwd|pass|username|user|auth-user-pass|secret|token|proxy_pass)\b(\s*[=:]\s*|\s+)\S+""")
+    private val secret = Regex("""(?i)\b(privatekey|presharedkey|password|passwd|pass|username|user|auth-user-pass|auth-token|secret|token|proxy_pass|authorization)\b(\s*[=:]\s*|\s+)\S+""")
+    private val bearerAuth = Regex("""(?i)\b(bearer)\s+\S+""")
+    private val pemPrivateKey = Regex("""(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)""")
 
     /** Debug lines are only kept while verbose logging is on. Set from [Settings]. */
     @Volatile
@@ -45,8 +47,10 @@ object AppLog {
     fun snapshot(): List<String> = synchronized(lock) { lines.toList() }
 
     fun clear() {
-        synchronized(lock) { lines.clear() }
-        _version.value = _version.value + 1
+        synchronized(lock) {
+            lines.clear()
+            _version.value = _version.value + 1
+        }
     }
 
     /** The whole buffer as text with a short device header, ready to copy or export. */
@@ -60,13 +64,19 @@ object AppLog {
         return head + snapshot().joinToString("\n")
     }
 
+    internal fun redact(message: String): String {
+        val noPem = pemPrivateKey.replace(message, "[REDACTED PRIVATE KEY]")
+        val noBearer = bearerAuth.replace(noPem) { m -> "${m.groupValues[1]} ***" }
+        return secret.replace(noBearer) { m -> "${m.groupValues[1]}=***" }
+    }
+
     private fun add(level: String, tag: String, message: String) {
-        val clean = secret.replace(message) { m -> "${m.groupValues[1]}=***" }
+        val clean = redact(message)
         val line = "${LocalTime.now().format(time)} $level/$tag $clean"
         synchronized(lock) {
             if (lines.size >= MAX_LINES) lines.removeFirst()
             lines.addLast(line)
+            _version.value = _version.value + 1
         }
-        _version.value = _version.value + 1
     }
 }

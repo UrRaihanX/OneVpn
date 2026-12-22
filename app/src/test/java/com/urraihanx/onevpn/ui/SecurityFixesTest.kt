@@ -182,4 +182,14 @@ class SecurityFixesTest {
         assertEquals("" to "", com.urraihanx.onevpn.vpn.VpnController.resolveCredentials(imported, cfg))
     }
 
+    @Test
+    fun appLogRedactsPemKeysAndBearerTokens() {
+        val raw = "Authorization: Bearer ghp_secret123 auth-token sess_xyz " +
+            "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----"
+        val clean = AppLog.redact(raw)
+        assertFalse("Bearer leaked: $clean", clean.contains("ghp_secret123"))
+        assertFalse("auth-token leaked: $clean", clean.contains("sess_xyz"))
+        assertFalse("PEM key leaked: $clean", clean.contains("MIIEowIBAAKCAQEA"))
+        assertTrue(clean.contains("[REDACTED PRIVATE KEY]"))
+    }
 }
