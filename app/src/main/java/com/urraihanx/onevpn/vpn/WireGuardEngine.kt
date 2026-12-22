@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * WireGuard backend using the official userspace [GoBackend]. The backend's own
@@ -45,7 +46,7 @@ class WireGuardEngine(
         override fun getName(): String = TUNNEL_NAME
 
         override fun onStateChange(newState: Tunnel.State) {
-            if (newState == Tunnel.State.DOWN && running && !stopRequested) {
+            if (newState == Tunnel.State.DOWN && running && sessionGen.get() == activeGen) {
                 running = false
                 statsJob?.cancel()
                 statsJob = null
@@ -63,9 +64,10 @@ class WireGuardEngine(
 
     /** Serializes start and stop so a stop never races a tunnel that is still coming up. */
     private val lock = Mutex()
+    private val sessionGen = AtomicLong(0L)
 
     @Volatile private var running = false
-    @Volatile private var stopRequested = false
+    @Volatile private var activeGen = 0L
     private var statsJob: Job? = null
 
     override fun start(server: Server, config: String, username: String, password: String, options: TunnelOptions) {
@@ -80,15 +82,15 @@ class WireGuardEngine(
             "WireGuard",
             "start: lan=${options.allowLan} blockV6=${options.blockIpv6} mtu=${options.mtu} dns=${options.dns}",
         )
-        stopRequested = false
+        val myGen = sessionGen.incrementAndGet()
         scope.launch(Dispatchers.IO) {
             lock.withLock {
+                if (sessionGen.get() != myGen) return@withLock
                 try {
                     _events.tryEmit(EngineEvent.StageChanged(Stage.CONNECTING, "Opening WireGuard tunnel"))
                     backend.setState(tunnel, Tunnel.State.UP, parsed)
-                    if (stopRequested) {
+                    if (sessionGen.get() != myGen) {
                         runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
-                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
                         return@withLock
                     }
                     val selfExcludedFromTunnel = options.splitActive && (
@@ -111,7 +113,7 @@ class WireGuardEngine(
                             options.connectTimeoutSec.coerceIn(8, 30) * 1_000_000_000L
                         var received = false
                         var nextProbeAt = 0L
-                        while (!stopRequested && System.nanoTime() < deadline) {
+                        while (sessionGen.get() == myGen && System.nanoTime() < deadline) {
                             val now = System.nanoTime()
                             if (now >= nextProbeAt) {
                                 nextProbeAt = now + PROBE_RETRY_INTERVAL_NS
@@ -123,9 +125,8 @@ class WireGuardEngine(
                             }
                             delay(500)
                         }
-                        if (stopRequested) {
+                        if (sessionGen.get() != myGen) {
                             runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
-                            _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = true))
                             return@withLock
                         }
                         if (!received) {
@@ -136,25 +137,30 @@ class WireGuardEngine(
                             return@withLock
                         }
                     }
+                    activeGen = myGen
                     running = true
                     _events.tryEmit(EngineEvent.StageChanged(Stage.CONNECTED, "Traffic is going through the tunnel"))
-                    startStats()
+                    startStats(myGen)
                 } catch (e: Exception) {
                     running = false
+                    val cancelled = sessionGen.get() != myGen
                     val text = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                     AppLog.e("WireGuard", "tunnel failed", e)
-                    _events.tryEmit(EngineEvent.Failure("WireGuard failed: $text", ErrorKind.OTHER))
-                    _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = stopRequested))
+                    if (!cancelled) {
+                        _events.tryEmit(EngineEvent.Failure("WireGuard failed: $text", ErrorKind.OTHER))
+                        _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
+                    }
                 }
             }
         }
     }
 
     override fun stop() {
-        stopRequested = true
+        val stopGen = sessionGen.incrementAndGet()
         _events.tryEmit(EngineEvent.StageChanged(Stage.DISCONNECTING, "Closing tunnel"))
         scope.launch(Dispatchers.IO) {
             lock.withLock {
+                if (sessionGen.get() != stopGen) return@withLock
                 statsJob?.cancel()
                 statsJob = null
                 runCatching { backend.setState(tunnel, Tunnel.State.DOWN, null) }
@@ -178,14 +184,15 @@ class WireGuardEngine(
     }
 
     /** Polls byte counters (1s when visible or live speed notification is on, 5s otherwise) and guards against silent drops. */
-    private fun startStats() {
+    private fun startStats(myGen: Long) {
         statsJob?.cancel()
         statsJob = scope.launch(Dispatchers.IO) {
             var prevIn = 0L
             var prevOut = 0L
-            while (isActive && running) {
+            while (isActive && running && sessionGen.get() == myGen) {
                 val intervalMs = if (shouldPollFast()) STATS_FAST_MS else STATS_IDLE_MS
                 delay(intervalMs)
+                if (sessionGen.get() != myGen) break
                 try {
                     val stats = backend.getStatistics(tunnel)
                     val rx = stats.totalRx()
@@ -201,7 +208,7 @@ class WireGuardEngine(
                     )
                     prevIn = rx
                     prevOut = tx
-                    if (!stopRequested && backend.getState(tunnel) == Tunnel.State.DOWN) {
+                    if (sessionGen.get() == myGen && backend.getState(tunnel) == Tunnel.State.DOWN) {
                         running = false
                         _events.tryEmit(EngineEvent.StageChanged(Stage.IDLE, "", intended = false))
                         return@launch

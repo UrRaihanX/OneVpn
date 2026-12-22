@@ -83,6 +83,7 @@ class VpnController(
     private var timeoutJob: Job? = null
     private var retryJob: Job? = null
     private var userStopped = false
+    private var switching = false
     private var timedOut = false
     private val failedServerIds = linkedSetOf<String>()
     private var failoverAttempts = 0
@@ -110,6 +111,7 @@ class VpnController(
     // ---- public API -------------------------------------------------------
 
     fun connect(server: Server) {
+        pending = null
         connectJob?.cancel()
         connectJob = scope.launch { doConnect(server, isAutoRetry = false) }
     }
@@ -124,6 +126,7 @@ class VpnController(
 
     fun disconnect() {
         userStopped = true
+        switching = false
         timedOut = false
         failedServerIds.clear()
         failoverAttempts = 0
@@ -147,6 +150,7 @@ class VpnController(
     /** Drops the current tunnel and connects again, so changed settings (DNS, split tunneling) apply. */
     fun reconnect() {
         val server = _state.value.server ?: return
+        pending = null
         connectJob?.cancel()
         connectJob = scope.launch { doConnect(server, isAutoRetry = false) }
     }
@@ -233,8 +237,14 @@ class VpnController(
             _state.update { it.reset(keepError = true) }
             return
         }
-        startTimeout()
-        scope.launch { launchEngine(p.server, p.config) }
+        connectJob?.cancel()
+        connectJob = scope.launch {
+            connectLock.withLock {
+                if (userStopped) return@withLock
+                startTimeout()
+                launchEngine(p.server, p.config)
+            }
+        }
     }
 
     // ---- connect flow -----------------------------------------------------
@@ -242,11 +252,24 @@ class VpnController(
     private suspend fun doConnect(server: Server, isAutoRetry: Boolean, allowPrompt: Boolean = true) {
         connectLock.withLock {
             retryJob?.cancel()
+            pending = null
             if (_state.value.stage != Stage.IDLE) {
-                active?.stop()
-                if (!waitUntilIdle()) {
-                    fail("Previous VPN session did not close in time. Please try again.", ErrorKind.OTHER)
-                    return@withLock
+                val runningEngine = active
+                if (runningEngine != null) {
+                    switching = true
+                    try {
+                        runningEngine.stop()
+                        if (!waitUntilIdle()) {
+                            fail("Previous VPN session did not close in time. Please try again.", ErrorKind.OTHER)
+                            return@withLock
+                        }
+                    } finally {
+                        switching = false
+                    }
+                } else {
+                    // Previous attempt was cancelled while preparing/fetching before any engine started.
+                    cancelTimeout()
+                    _state.update { it.reset() }
                 }
             }
             userStopped = false
@@ -261,6 +284,8 @@ class VpnController(
             val raw = try {
                 repo.fetchConfig(server)
             } catch (e: CancellationException) {
+                cancelTimeout()
+                if (active == null) _state.update { it.reset() }
                 throw e
             } catch (e: Exception) {
                 cancelTimeout()
@@ -411,7 +436,7 @@ class VpnController(
                 active = null
                 _state.update { it.reset(keepError = true, keepServer = true) }
 
-                val dropped = !event.intended && !userStopped &&
+                val dropped = !event.intended && !userStopped && !switching &&
                     (wasConnected || prev.stage == Stage.RECONNECTING)
                 if (dropped) {
                     AppLog.i(TAG, "Tunnel dropped unexpectedly (${server?.name})")
@@ -420,6 +445,7 @@ class VpnController(
                     }
                     if (settings.current.killSwitch) KillSwitchService.start(app)
                 }
+                if (switching) return
                 if (timedOut && !userStopped && server != null && !server.imported) {
                     failedServerIds.add(server.id)
                     timedOut = false
@@ -482,7 +508,8 @@ class VpnController(
     private fun scheduleFailover() {
         if (userStopped || failoverAttempts >= MAX_FAILOVER_ATTEMPTS) return
         failoverAttempts++
-        scope.launch {
+        connectJob?.cancel()
+        connectJob = scope.launch {
             val next = picker.pickBest(excludeIds = failedServerIds)?.server ?: return@launch
             if (!userStopped && _state.value.stage == Stage.IDLE) {
                 AppLog.i(TAG, "Failing over to ${next.name} (attempt $failoverAttempts)")
