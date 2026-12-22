@@ -300,16 +300,71 @@ class ServerRepository(
         if (server.imported) {
             val f = File(importDir, safeName(server.id) + ".cfg")
             if (!f.exists()) throw IOException("Imported profile file is missing.")
-            return@withContext SecureStore.decrypt(f.readText())
+            val decrypted = SecureStore.decryptOrNull(f.readText())
+                ?: throw IOException("Could not decrypt imported profile.")
+            return@withContext decrypted
         }
         val cached = File(configDir, safeName(server.id) + "_" + safeName(server.version) + ".cfg")
-        if (cached.exists() && cached.length() > 0) return@withContext SecureStore.decrypt(cached.readText())
-
-        val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
-        if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
-        val prepared = prepare(server.vpnType, body)
-        cached.writeText(SecureStore.encrypt(prepared))
+        val baseConfig = if (cached.exists() && cached.length() > 0) {
+            SecureStore.decryptOrNull(cached.readText())
+        } else null
+        val prepared = if (!baseConfig.isNullOrBlank()) {
+            baseConfig
+        } else {
+            val (code, body) = get(server.configUrl) ?: throw IOException("Could not download ${server.name}.")
+            if (code != 200 || body.isBlank()) throw IOException("Failed to download ${server.name} (HTTP $code).")
+            val clean = prepare(server.vpnType, body)
+            cached.writeText(SecureStore.encrypt(clean))
+            clean
+        }
+        if (server.vpnType == VpnType.OPENVPN && server.source.equals("riseup", ignoreCase = true)) {
+            val fresh = obtainRiseupClientCreds()
+            if (fresh != null) {
+                return@withContext ConfigTools.replaceInlineCertAndKey(prepared, fresh.first, fresh.second)
+            }
+            if (!prepared.contains("<cert>", ignoreCase = true) || !prepared.contains("<key>", ignoreCase = true)) {
+                throw IOException("Could not fetch RiseupVPN client certificate.")
+            }
+        }
         prepared
+    }
+
+    private fun obtainRiseupClientCreds(): Pair<String, String>? {
+        val credsFile = File(appContext.filesDir, "riseup_client_creds.dat")
+        val now = System.currentTimeMillis()
+        // Reuse locally cached device-specific Riseup cert if valid for at least 24 more hours.
+        if (credsFile.exists() && credsFile.length() > 0) {
+            val cached = runCatching {
+                val plain = SecureStore.decryptOrNull(credsFile.readText()) ?: return@runCatching null
+                val parts = plain.split("\n---ONEVPN-CREDS---\n")
+                if (parts.size != 3) return@runCatching null
+                val expiresAt = parts[0].toLongOrNull() ?: return@runCatching null
+                if (expiresAt - now > RISEUP_CERT_REFRESH_MARGIN_MS) parts[1] to parts[2] else null
+            }.getOrNull()
+            if (cached != null) return cached
+        }
+        // Fetch a fresh anonymous per-device certificate directly from Riseup's LEAP API.
+        return runCatching {
+            val (code, bundle) = get(RISEUP_CERT_URL) ?: return@runCatching null
+            if (code != 200 || bundle.isBlank()) return@runCatching null
+            val certMatch = Regex("""-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----""", RegexOption.DOT_MATCHES_ALL)
+                .find(bundle) ?: return@runCatching null
+            val keyMatch = Regex(
+                """-----BEGIN (?:PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY)-----.*?-----END (?:PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY)-----""",
+                RegexOption.DOT_MATCHES_ALL,
+            ).find(bundle) ?: return@runCatching null
+            val certPem = certMatch.value.trim()
+            val keyPem = keyMatch.value.trim()
+            val cf = java.security.cert.CertificateFactory.getInstance("X.509")
+            val x509 = cf.generateCertificate(certPem.byteInputStream()) as java.security.cert.X509Certificate
+            val expiresAt = x509.notAfter.time
+            if (expiresAt <= now + 3_600_000L) return@runCatching null
+            val payload = "$expiresAt\n---ONEVPN-CREDS---\n$certPem\n---ONEVPN-CREDS---\n$keyPem"
+            runCatching { credsFile.writeText(SecureStore.encrypt(payload)) }
+            certPem to keyPem
+        }.onFailure {
+            AppLog.e("ServerRepository", "Could not fetch fresh RiseupVPN client cert", it)
+        }.getOrNull()
     }
 
     private fun prepare(type: VpnType, raw: String): String = when (type) {
@@ -475,6 +530,8 @@ class ServerRepository(
         const val BRANCH = "data"
         private const val USER_AGENT = "OneVPN-Android/2.0"
         private const val MAX_IMPORT_CHARS = 512 * 1024
+        private const val RISEUP_CERT_URL = "https://api.black.riseup.net/3/cert"
+        private const val RISEUP_CERT_REFRESH_MARGIN_MS = 24L * 60 * 60 * 1000
         private val META_FILES = listOf("servers_meta.json", "servers.json")
 
         fun rawUrl(path: String): String {

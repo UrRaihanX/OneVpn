@@ -202,4 +202,27 @@ class ConfigToolsTest {
         assertTrue(withOverride.contains("""pull-filter ignore "dhcp-option DNS""""))
         assertTrue(withOverride.contains("""pull-filter ignore "dhcp-option DNS6""""))
     }
+
+    @Test fun replaceInlineCertAndKeySwapsEmbeddedCredentialsCleanly() {
+        val base = """
+            client
+            dev tun
+            remote 199.58.83.11 53
+            <ca>
+            OLD-CA
+            </ca>
+            <cert>
+            OLD-CERT
+            </cert>
+            <key>
+            OLD-KEY
+            </key>
+        """.trimIndent()
+        val updated = ConfigTools.replaceInlineCertAndKey(base, "NEW-CERT", "NEW-KEY")
+        assertTrue(updated.contains("OLD-CA"))
+        assertFalse(updated.contains("OLD-CERT"))
+        assertFalse(updated.contains("OLD-KEY"))
+        assertTrue(updated.contains("<cert>\nNEW-CERT\n</cert>"))
+        assertTrue(updated.contains("<key>\nNEW-KEY\n</key>"))
+    }
 }

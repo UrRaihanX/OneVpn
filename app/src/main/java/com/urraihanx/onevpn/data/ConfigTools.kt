@@ -260,6 +260,32 @@ object ConfigTools {
         return cfg
     }
 
+    /** Replaces (or appends) inline `<cert>` and `<key>` blocks with device-local credentials. */
+    fun replaceInlineCertAndKey(ovpn: String, certPem: String, keyPem: String): String {
+        val out = ArrayList<String>()
+        var skipping: String? = null
+        for (line in ovpn.replace("\r\n", "\n").replace('\r', '\n').split('\n')) {
+            val t = line.trim().lowercase(Locale.ROOT)
+            if (skipping != null) {
+                if (t == "</$skipping>") skipping = null
+                continue
+            }
+            if (t == "<cert>" || t == "<key>") {
+                skipping = t.removeSurrounding("<", ">")
+                continue
+            }
+            out.add(line)
+        }
+        return buildString {
+            append(out.joinToString("\n").trimEnd())
+            append("\n<cert>\n")
+            append(certPem.trim())
+            append("\n</cert>\n<key>\n")
+            append(keyPem.trim())
+            append("\n</key>\n")
+        }
+    }
+
     // ---- WireGuard --------------------------------------------------------
 
     /**
