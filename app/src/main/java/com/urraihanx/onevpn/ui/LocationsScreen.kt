@@ -157,18 +157,12 @@ fun LocationsScreen(
 
         PullToRefreshBox(
             isRefreshing = list.syncing,
-            onRefresh = {
-                vm.sync()
-                vm.pingAll()
-            },
+            onRefresh = { vm.sync(pingAfter = true) },
             modifier = Modifier.fillMaxSize(),
         ) {
         when {
             list.syncing && list.all.isEmpty() -> SkeletonRows()
-            groups.isEmpty() -> NoResults(list, onRefresh = {
-                vm.sync()
-                vm.pingAll()
-            })
+            groups.isEmpty() -> NoResults(list, onRefresh = { vm.sync(pingAfter = true) })
             searching -> ServerList(
                 servers = visible.sortedWith(compareBy<Server> { it.pingMs ?: Int.MAX_VALUE }.thenBy { it.country }),
                 showCountry = true,

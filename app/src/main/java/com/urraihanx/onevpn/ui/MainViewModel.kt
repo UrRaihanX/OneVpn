@@ -98,6 +98,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var pingJob: Job? = null
     private var leakJob: Job? = null
+    private var quickConnectJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -120,14 +121,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- list and filters -------------------------------------------------
 
-    fun sync() {
+    fun sync(pingAfter: Boolean = false) {
         if (_list.value.syncing) return
         _list.update { it.copy(syncing = true) }
         viewModelScope.launch {
             val result = repo.sync()
             _list.update { it.copy(servers = result.servers, syncing = false, message = result.warning) }
             settings.update { it.copy(lastSyncMillis = System.currentTimeMillis()) }
-            if (result.servers.isNotEmpty() && result.servers.none { it.pingMs != null }) pingAll()
+            if (result.servers.isNotEmpty() && (pingAfter || result.servers.none { it.pingMs != null })) {
+                pingAll()
+            }
         }
     }
 
@@ -176,7 +179,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * the Protocol settings. When nothing matching answers, the best server overall is used.
      */
     fun connectFastest() {
-        viewModelScope.launch {
+        if (quickConnectJob?.isActive == true) return
+        quickConnectJob = viewModelScope.launch {
             _list.update { it.copy(message = str(R.string.msg_finding_server)) }
             val pick = oneVpn.picker.pickBest()
             _list.update { it.copy(message = null) }
