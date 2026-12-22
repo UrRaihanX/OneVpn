@@ -170,7 +170,7 @@ class VpnController(
             val server = withContext(Dispatchers.IO) { picker.lastUsed() } ?: picker.pickBest()?.server
             if (server == null) {
                 preferredRetry = if (allowPrompt) null else reason
-                fail("No reachable server found.", ErrorKind.OTHER)
+                fail(app.getString(R.string.err_no_reachable_server), ErrorKind.OTHER)
                 return@launch
             }
             preferredRetry = null
@@ -235,7 +235,7 @@ class VpnController(
         val p = pending ?: return
         pending = null
         if (!granted) {
-            fail("VPN permission was declined.", ErrorKind.PERMISSION)
+            fail(app.getString(R.string.err_vpn_permission_declined), ErrorKind.PERMISSION)
             _state.update { it.reset(keepError = true) }
             return
         }
@@ -262,7 +262,7 @@ class VpnController(
                     try {
                         runningEngine.stop()
                         if (!waitUntilIdle()) {
-                            fail("Previous VPN session did not close in time. Please try again.", ErrorKind.OTHER)
+                            fail(app.getString(R.string.err_prev_session_timeout), ErrorKind.OTHER)
                             return@withLock
                         }
                     } finally {
@@ -291,7 +291,7 @@ class VpnController(
                 throw e
             } catch (e: Exception) {
                 cancelTimeout()
-                fail(e.message ?: "Could not load the server profile.", ErrorKind.OTHER)
+                fail(e.message ?: app.getString(R.string.err_load_profile), ErrorKind.OTHER)
                 _state.update { it.reset(keepError = true) }
                 if (!server.imported) {
                     failedServerIds.add(server.id)
@@ -305,7 +305,7 @@ class VpnController(
             if (permission != null && !allowPrompt) {
                 // No screen to show the system dialog on (e.g., Quick Settings tile).
                 cancelTimeout()
-                fail("VPN permission is needed. Open OneVPN once and allow it.", ErrorKind.PERMISSION)
+                fail(app.getString(R.string.err_vpn_permission_needed), ErrorKind.PERMISSION)
                 _state.update { it.reset(keepError = true) }
                 return@withLock
             }
@@ -340,7 +340,7 @@ class VpnController(
             cancelTimeout()
             active = null
             StatusService.stop(app)
-            fail("This OpenVPN profile requires a username and password.", ErrorKind.AUTH)
+            fail(app.getString(R.string.err_auth_required), ErrorKind.AUTH)
             _state.update { it.reset(keepError = true) }
             return
         }
@@ -350,7 +350,7 @@ class VpnController(
             cancelTimeout()
             active = null
             StatusService.stop(app)
-            fail(e.message ?: "Could not start the VPN.", ErrorKind.OTHER)
+            fail(e.message ?: app.getString(R.string.err_vpn_start), ErrorKind.OTHER)
             _state.update { it.reset(keepError = true) }
             if (!server.imported) {
                 failedServerIds.add(server.id)
@@ -497,7 +497,7 @@ class VpnController(
                 timedOut = true
                 val timedOutServer = _state.value.server
                 if (timedOutServer != null && !timedOutServer.imported) failedServerIds.add(timedOutServer.id)
-                fail("Connection timed out. Please try another server.", ErrorKind.TIMEOUT)
+                fail(app.getString(R.string.err_connection_timeout), ErrorKind.TIMEOUT)
                 val engine = active
                 if (engine == null) {
                     _state.update { it.reset(keepError = true) }
@@ -539,7 +539,7 @@ class VpnController(
             return
         }
         if (autoRetries >= MAX_AUTO_RETRIES) {
-            fail("The connection keeps dropping. Try another server.", ErrorKind.OTHER)
+            fail(app.getString(R.string.err_connection_dropping), ErrorKind.OTHER)
             if (!appInForeground && settings.current.statusAlerts) {
                 StatusAlerts.post(app, StatusAlerts.Kind.GAVE_UP, server.name)
             }

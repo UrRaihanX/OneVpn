@@ -289,4 +289,13 @@
     <string name="update_open_release">Open release page</string>
     <string name="update_dialog_body_browser">You have %1$s. Open the GitHub release page in your browser to download the new version.</string>
     <string name="msg_update_started">Downloading and verifying update…</string>
+    <string name="err_no_reachable_server">No reachable server found.</string>
+    <string name="err_vpn_permission_declined">VPN permission was declined.</string>
+    <string name="err_prev_session_timeout">Previous VPN session did not close in time. Please try again.</string>
+    <string name="err_load_profile">Could not load the server profile.</string>
+    <string name="err_vpn_permission_needed">VPN permission is needed. Open OneVPN once and allow it.</string>
+    <string name="err_auth_required">This OpenVPN profile requires a username and password.</string>
+    <string name="err_vpn_start">Could not start the VPN.</string>
+    <string name="err_connection_timeout">Connection timed out. Please try another server.</string>
+    <string name="err_connection_dropping">The connection keeps dropping. Try another server.</string>
 </resources>

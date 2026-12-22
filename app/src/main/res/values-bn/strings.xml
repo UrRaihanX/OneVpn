@@ -289,4 +289,13 @@
     <string name="update_open_release">রিলিজ পেজ খুলুন</string>
     <string name="update_dialog_body_browser">আপনার কাছে %1$s রয়েছে। নতুন সংস্করণ ডাউনলোড করতে ব্রাউজারে GitHub রিলিজ পেজ খুলুন।</string>
     <string name="msg_update_started">আপডেট ডাউনলোড ও যাচাই হচ্ছে…</string>
+    <string name="err_no_reachable_server">পৌঁছানো যায় এমন কোনো সার্ভার পাওয়া যায়নি।</string>
+    <string name="err_vpn_permission_declined">VPN অনুমতি প্রত্যাখ্যান করা হয়েছে।</string>
+    <string name="err_prev_session_timeout">আগের VPN সেশন সময়মতো বন্ধ হয়নি। আবার চেষ্টা করুন।</string>
+    <string name="err_load_profile">সার্ভার প্রোফাইল লোড করা যায়নি।</string>
+    <string name="err_vpn_permission_needed">VPN অনুমতি প্রয়োজন। OneVPN একবার খুলে অনুমতি দিন।</string>
+    <string name="err_auth_required">এই OpenVPN প্রোফাইলের জন্য ইউজারনেম ও পাসওয়ার্ড প্রয়োজন।</string>
+    <string name="err_vpn_start">VPN চালু করা যায়নি।</string>
+    <string name="err_connection_timeout">সংযোগের সময় শেষ হয়েছে। অন্য একটি সার্ভার চেষ্টা করুন।</string>
+    <string name="err_connection_dropping">সংযোগ বারবার বিচ্ছিন্ন হচ্ছে। অন্য সার্ভার চেষ্টা করুন।</string>
 </resources>
