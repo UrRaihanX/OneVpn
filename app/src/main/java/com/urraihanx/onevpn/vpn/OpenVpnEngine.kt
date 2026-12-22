@@ -64,6 +64,7 @@ class OpenVpnEngine(context: Context) :
     private var session = 0
     private var stopRetriesLeft = 0
     private val stopRetry = Runnable { retryStop() }
+    private var stopFallback: Runnable? = null
 
     init {
         VpnStatus.initLogCache(this.context.cacheDir)
@@ -147,6 +148,7 @@ class OpenVpnEngine(context: Context) :
         }
 
         main.removeCallbacks(stopRetry)
+        cancelStopFallback()
         lastError = null
         lastExitReason = null
         stopRequested = false
@@ -236,13 +238,23 @@ class OpenVpnEngine(context: Context) :
             main.postDelayed(stopRetry, STOP_RETRY_INTERVAL_MS)
         } else {
             OpenVPNThread.stop()
-            main.postDelayed({
-                if (stopRequested && lastStage != Stage.IDLE) {
+            val stoppedSession = session
+            cancelStopFallback()
+            val fallback = Runnable {
+                stopFallback = null
+                if (stopRequested && session == stoppedSession && lastStage != Stage.IDLE) {
                     resetConnection()
                     emitStage(Stage.IDLE, "", intended = true)
                 }
-            }, STOP_RETRY_INTERVAL_MS * 4)
+            }
+            stopFallback = fallback
+            main.postDelayed(fallback, STOP_RETRY_INTERVAL_MS * 4)
         }
+    }
+
+    private fun cancelStopFallback() {
+        stopFallback?.let { main.removeCallbacks(it) }
+        stopFallback = null
     }
 
     private fun retryStop() {
@@ -348,6 +360,7 @@ class OpenVpnEngine(context: Context) :
 
     private fun resetConnection() {
         main.removeCallbacks(stopRetry)
+        cancelStopFallback()
         connectionRequested = false
         stopRequested = false
         authFailed = false

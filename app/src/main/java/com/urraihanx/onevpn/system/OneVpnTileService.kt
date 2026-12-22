@@ -55,7 +55,10 @@ class OneVpnTileService : TileService() {
     }
 
     private fun openApp() {
-        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_QUICK_CONNECT
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(this, 30, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),

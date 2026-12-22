@@ -387,6 +387,14 @@ class VpnController(
             if (!adopt) return
             active = engine
             userStopped = false
+            if (_state.value.server == null) {
+                scope.launch {
+                    val last = withContext(Dispatchers.IO) { picker.lastUsed() }
+                    if (last != null && active === openVpn) {
+                        _state.update { if (it.server == null) it.copy(server = last) else it }
+                    }
+                }
+            }
         }
         when (event) {
             is EngineEvent.StageChanged -> onStage(engine, event)
