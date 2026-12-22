@@ -267,7 +267,19 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissUpdate() = oneVpn.updates.dismiss()
 
     fun downloadUpdate(update: UpdateResult.Available) {
-        viewModelScope.launch { oneVpn.updates.download(update) }
+        viewModelScope.launch {
+            say(R.string.msg_update_started)
+            oneVpn.updates.download(update)
+            when (val state = oneVpn.updates.download.value) {
+                is UpdateDownloadState.Ready -> {
+                    if (!oneVpn.updates.installDownloaded()) {
+                        say(R.string.update_ready_desc)
+                    }
+                }
+                is UpdateDownloadState.Failed -> say(R.string.update_failed, state.reason)
+                else -> Unit
+            }
+        }
     }
 
     fun installDownloaded(): Boolean = oneVpn.updates.installDownloaded()

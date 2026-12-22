@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -32,7 +34,16 @@ sealed interface UpdateResult {
     data object UpToDate : UpdateResult
     /** The repository has no published release yet (HTTP 404). */
     data object NoRelease : UpdateResult
-    data class Available(val version: String, val notes: String, val downloadUrl: String, val pageUrl: String, val sha256: String? = null) : UpdateResult
+    data class Available(
+        val version: String,
+        val notes: String,
+        val downloadUrl: String,
+        val pageUrl: String,
+        val sha256: String? = null,
+    ) : UpdateResult {
+        val canDownloadInApp: Boolean
+            get() = !sha256.isNullOrBlank() && UpdateManager.isTrustedReleaseDownloadUrl(downloadUrl)
+    }
     data class Failed(val reason: String) : UpdateResult
 }
 
@@ -52,13 +63,17 @@ class UpdateManager(
 ) {
     private val _download = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val download: StateFlow<UpdateDownloadState> = _download.asStateFlow()
+    private val downloadLock = Mutex()
 
     suspend fun download(update: UpdateResult.Available) {
-        _download.value = UpdateDownloadState.Downloading(0, 0, 0)
+        if (!downloadLock.tryLock()) return
         try {
+            _download.value = UpdateDownloadState.Downloading(0, 0, 0)
             val file = withContext(Dispatchers.IO) {
                 val expected = update.sha256 ?: error("Release SHA-256 checksum missing. APK download was stopped.")
-                check(update.downloadUrl.contains("/releases/download/")) { "This release has no APK asset for in-app installation." }
+                check(isTrustedReleaseDownloadUrl(update.downloadUrl)) {
+                    "This release has no trusted APK asset for in-app installation."
+                }
                 val folder = File(context.cacheDir, "updates").apply { mkdirs() }
                 val temp = File(folder, "onevpn-update.apk.part")
                 val target = File(folder, "onevpn-update.apk")
@@ -116,6 +131,8 @@ class UpdateManager(
         } catch (e: Exception) {
             AppLog.e(TAG, "APK download/verification failed", e)
             _download.value = UpdateDownloadState.Failed(e.message ?: "Update failed")
+        } finally {
+            downloadLock.unlock()
         }
     }
 
@@ -125,8 +142,12 @@ class UpdateManager(
             val pm = context.packageManager
             val installedDigests = signingDigestsForInstalled(pm, context.packageName)
             val archiveDigests = signingDigestsForArchive(pm, apkFile.absolutePath)
-            installedDigests.isNotEmpty() && archiveDigests.isNotEmpty() &&
-                installedDigests.any { it in archiveDigests }
+            if (installedDigests.isEmpty() || archiveDigests.isEmpty()) return false
+            if (installedDigests.size > 1 || archiveDigests.size > 1) {
+                installedDigests == archiveDigests
+            } else {
+                installedDigests.first() == archiveDigests.first()
+            }
         } catch (e: Exception) {
             AppLog.e(TAG, "APK signature check failed", e)
             false
@@ -243,13 +264,25 @@ class UpdateManager(
                     .substringBefore("?")
                     .substringBefore("#")
                     .trim()
-                if (tag.isEmpty()) return@use UpdateResult.NoRelease
+                if (tag.isEmpty() || tag.contains("/") || tag.contains("..")) return@use UpdateResult.NoRelease
                 if (!isNewer(tag, BuildConfig.VERSION_NAME)) return@use UpdateResult.UpToDate
+                val candidateApkUrl = "$RELEASES_DOWNLOAD_PREFIX$tag/OneVPN.apk"
+                val candidateShaUrl = "$RELEASES_DOWNLOAD_PREFIX$tag/OneVPN.apk.sha256"
+                val checksum = runCatching {
+                    client.newCall(Request.Builder().url(candidateShaUrl).header("User-Agent", "OneVPN").build())
+                        .execute().use { resp ->
+                            if (resp.isSuccessful) {
+                                Regex("(?i)\\b[a-f0-9]{64}\\b")
+                                    .find(com.urraihanx.onevpn.data.IoSafety.readBodyBounded(resp.body, MAX_CHECKSUM_BYTES))
+                                    ?.value
+                            } else null
+                        }
+                }.getOrNull()
                 UpdateResult.Available(
                     version = tag.removePrefix("v").removePrefix("V"),
                     notes = "",
-                    sha256 = null,
-                    downloadUrl = finalUrl,
+                    sha256 = checksum,
+                    downloadUrl = if (checksum != null) candidateApkUrl else finalUrl,
                     pageUrl = finalUrl,
                 )
             }
@@ -321,6 +354,10 @@ class UpdateManager(
         const val RELEASES_URL = "https://api.github.com/repos/UrRaihanX/OneVpn/releases/latest"
         const val RELEASES_PAGE = "https://github.com/UrRaihanX/OneVpn/releases"
         const val RELEASES_LATEST_WEB = "https://github.com/UrRaihanX/OneVpn/releases/latest"
+        const val RELEASES_DOWNLOAD_PREFIX = "https://github.com/UrRaihanX/OneVpn/releases/download/"
+
+        fun isTrustedReleaseDownloadUrl(url: String): Boolean =
+            url.startsWith(RELEASES_DOWNLOAD_PREFIX) && !url.contains("..") && url.endsWith(".apk", ignoreCase = true)
 
         /** Numeric dotted-version compare. "v2.1.0" > "2.0.0". Pre-release suffixes are ignored. */
         fun isNewer(remote: String, local: String): Boolean {

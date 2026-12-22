@@ -286,4 +286,7 @@
     <string name="detail_closing_tunnel">Closing tunnel</string>
     <string name="detail_preparing_profile">Preparing profile</string>
     <string name="detail_waiting_permission">Waiting for VPN permission</string>
+    <string name="update_open_release">Open release page</string>
+    <string name="update_dialog_body_browser">You have %1$s. Open the GitHub release page in your browser to download the new version.</string>
+    <string name="msg_update_started">Downloading and verifying update…</string>
 </resources>

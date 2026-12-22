@@ -286,4 +286,7 @@
     <string name="detail_closing_tunnel">টানেল বন্ধ হচ্ছে</string>
     <string name="detail_preparing_profile">প্রোফাইল প্রস্তুত হচ্ছে</string>
     <string name="detail_waiting_permission">VPN অনুমতির অপেক্ষায়</string>
+    <string name="update_open_release">রিলিজ পেজ খুলুন</string>
+    <string name="update_dialog_body_browser">আপনার কাছে %1$s রয়েছে। নতুন সংস্করণ ডাউনলোড করতে ব্রাউজারে GitHub রিলিজ পেজ খুলুন।</string>
+    <string name="msg_update_started">আপডেট ডাউনলোড ও যাচাই হচ্ছে…</string>
 </resources>

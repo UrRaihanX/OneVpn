@@ -18,4 +18,16 @@ class UpdateManagerVersionTest {
         assertTrue(UpdateManager.isNewer("v2.1.0-rc1+42", "2.0.9"))
         assertFalse(UpdateManager.isNewer("2.0.2-beta", "2.0.2"))
     }
+
+    @Test fun trustedReleaseUrlAndCanDownloadInAppRequireShaAndRepoPrefix() {
+        val validUrl = "https://github.com/UrRaihanX/OneVpn/releases/download/v2.0.3/OneVPN.apk"
+        val pageUrl = "https://github.com/UrRaihanX/OneVpn/releases/tag/v2.0.3"
+        val evilUrl = "https://evil.example/releases/download/v2.0.3/OneVPN.apk"
+        assertTrue(UpdateManager.isTrustedReleaseDownloadUrl(validUrl))
+        assertFalse(UpdateManager.isTrustedReleaseDownloadUrl(pageUrl))
+        assertFalse(UpdateManager.isTrustedReleaseDownloadUrl(evilUrl))
+        assertTrue(UpdateResult.Available("2.0.3", "", validUrl, pageUrl, "a".repeat(64)).canDownloadInApp)
+        assertFalse(UpdateResult.Available("2.0.3", "", pageUrl, pageUrl, null).canDownloadInApp)
+        assertFalse(UpdateResult.Available("2.0.3", "", evilUrl, pageUrl, "a".repeat(64)).canDownloadInApp)
+    }
 }

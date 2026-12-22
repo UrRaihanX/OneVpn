@@ -97,13 +97,16 @@ private fun updateStatus(r: UpdateResult, lastMillis: Long): String = when (r) {
 @Composable
 fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownload: () -> Unit) {
     val ctx = LocalContext.current
+    val inApp = update.canDownloadInApp
     ConfirmDialog(
         title = stringResource(R.string.update_dialog_title, update.version),
-        message = stringResource(R.string.update_dialog_body, BuildConfig.VERSION_NAME) +
-            if (update.notes.isNotBlank()) "\n\n" + update.notes else "",
-        confirmLabel = stringResource(R.string.update_download),
+        message = stringResource(
+            if (inApp) R.string.update_dialog_body else R.string.update_dialog_body_browser,
+            BuildConfig.VERSION_NAME,
+        ) + if (update.notes.isNotBlank()) "\n\n" + update.notes else "",
+        confirmLabel = stringResource(if (inApp) R.string.update_download else R.string.update_open_release),
         onConfirm = {
-            if (update.sha256 != null && update.downloadUrl.contains("/releases/download/")) {
+            if (inApp) {
                 onDownload()
             } else {
                 ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
@@ -311,7 +314,7 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                     onClick = {
                         val available = update as? UpdateResult.Available
                         if (available != null && download == UpdateDownloadState.Idle) {
-                            if (available.sha256 != null && available.downloadUrl.contains("/releases/download/")) {
+                            if (available.canDownloadInApp) {
                                 vm.downloadUpdate(available)
                             } else {
                                 ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(available.pageUrl)))
@@ -332,10 +335,14 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                             modifier = Modifier.size(18.dp),
                         )
                     } else {
+                        val available = update as? UpdateResult.Available
                         Text(
                             stringResource(
-                                if (update is UpdateResult.Available && download == UpdateDownloadState.Idle) R.string.update_download
-                                else R.string.check_now,
+                                when {
+                                    available != null && download == UpdateDownloadState.Idle && available.canDownloadInApp -> R.string.update_download
+                                    available != null && download == UpdateDownloadState.Idle -> R.string.update_open_release
+                                    else -> R.string.check_now
+                                },
                             ),
                             style = MaterialTheme.typography.labelLarge,
                         )
@@ -357,7 +364,7 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         Spacer(Modifier.height(Space.sm))
                         if (state.percent >= 0) {
                             androidx.compose.material3.LinearProgressIndicator(
-                                progress = state.percent / 100f,
+                                progress = { state.percent / 100f },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
@@ -403,7 +410,7 @@ fun UpdatesPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                         vm.resetUpdateDownload()
                         val available = update as? UpdateResult.Available
                         if (available != null) {
-                            if (available.sha256 != null && available.downloadUrl.contains("/releases/download/")) {
+                            if (available.canDownloadInApp) {
                                 vm.downloadUpdate(available)
                             } else {
                                 ctx.openExternal(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(available.pageUrl)))
