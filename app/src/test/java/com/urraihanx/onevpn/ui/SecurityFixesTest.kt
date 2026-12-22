@@ -170,4 +170,16 @@ class SecurityFixesTest {
         )
     }
 
+    @Test
+    fun credentialsFallbackToVpnOnlyForVpnGate() {
+        val cfg = "client\ndev tun\nremote 93.184.216.34 1194\nauth-user-pass\n"
+        val vpnGate = com.urraihanx.onevpn.data.Server(id = "vg1", name = "VG", host = "93.184.216.34", source = "VPNGate")
+        val scraped = com.urraihanx.onevpn.data.Server(id = "sc1", name = "SC", host = "93.184.216.34", source = "fox3000foxy/OVPN-Configs-scraper")
+        val imported = com.urraihanx.onevpn.data.Server(id = "im1", name = "IM", host = "93.184.216.34", source = "VPNGate", imported = true)
+
+        assertEquals("vpn" to "vpn", com.urraihanx.onevpn.vpn.VpnController.resolveCredentials(vpnGate, cfg))
+        assertEquals("" to "", com.urraihanx.onevpn.vpn.VpnController.resolveCredentials(scraped, cfg))
+        assertEquals("" to "", com.urraihanx.onevpn.vpn.VpnController.resolveCredentials(imported, cfg))
+    }
+
 }

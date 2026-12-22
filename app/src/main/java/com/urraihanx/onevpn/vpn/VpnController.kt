@@ -308,7 +308,15 @@ class VpnController(
         active = engine
         if (server.vpnType == VpnType.WIREGUARD) StatusService.start(app)
 
-        val (user, pass) = credentialsFor(server, config)
+        val (user, pass) = resolveCredentials(server, config)
+        if (server.vpnType == VpnType.OPENVPN && ConfigTools.requiresAuthUserPass(config) && user.isEmpty() && pass.isEmpty()) {
+            cancelTimeout()
+            active = null
+            StatusService.stop(app)
+            fail("This OpenVPN profile requires a username and password.", ErrorKind.AUTH)
+            _state.update { it.reset(keepError = true) }
+            return
+        }
         try {
             engine.start(server, config, user, pass, optionsFor(settings.current))
         } catch (e: Exception) {
@@ -341,12 +349,6 @@ class VpnController(
 
     /** Applies the live speed toggle to a tunnel that is already up. */
     fun applyLiveSpeedSetting() = openVpn.setLiveSpeed(settings.current.liveSpeedNotification)
-
-    private fun credentialsFor(server: Server, config: String): Pair<String, String> {
-        if (server.vpnType != VpnType.OPENVPN || !ConfigTools.requiresAuthUserPass(config)) return "" to ""
-        // Public VPNGate servers accept vpn/vpn; the server JSON carries the same values.
-        return server.username.ifEmpty { "vpn" } to server.password.ifEmpty { "vpn" }
-    }
 
     // ---- engine events ----------------------------------------------------
 
@@ -532,12 +534,21 @@ class VpnController(
             errorKind = if (keepError) errorKind else ErrorKind.NONE,
         )
 
-    private companion object {
+    internal companion object {
         const val TAG = "VpnController"
         const val NETWORK_SETTLE_MS = 2_500L
         const val MAX_AUTO_RETRIES = 1
         const val MAX_FAILOVER_ATTEMPTS = 1
         const val STABLE_SESSION_MS = 120_000L
         const val HISTORY_LEN = 60
+
+        fun resolveCredentials(server: Server, config: String): Pair<String, String> {
+            if (server.vpnType != VpnType.OPENVPN || !ConfigTools.requiresAuthUserPass(config)) return "" to ""
+            if (server.username.isNotEmpty() || server.password.isNotEmpty()) {
+                return server.username to server.password
+            }
+            // Only public VPNGate servers use the well-known vpn/vpn credentials.
+            return if (!server.imported && server.isPublicFree) "vpn" to "vpn" else "" to ""
+        }
     }
 }
