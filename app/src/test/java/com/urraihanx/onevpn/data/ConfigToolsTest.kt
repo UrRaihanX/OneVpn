@@ -250,4 +250,15 @@ class ConfigToolsTest {
         assertTrue(tunneled.contains("::/0"))
         assertFalse(tunneled.contains("169.254.0.0/16"))
     }
+
+    @Test fun openVpnIpv6PullFilterFollowsBlockIpv6Setting() {
+        val base = "client\ndev tun\nproto udp\nremote 93.184.216.34 1194\n"
+        val blocked = ConfigTools.applyOpenVpnOptions(base, null, 25, overrideDns = false, blockIpv6 = true)
+        assertTrue(blocked.contains("""pull-filter ignore "route-ipv6""""))
+        assertTrue(blocked.contains("""pull-filter ignore "ifconfig-ipv6""""))
+
+        val allowed = ConfigTools.applyOpenVpnOptions(blocked, null, 25, overrideDns = false, blockIpv6 = false)
+        assertFalse(allowed.contains("route-ipv6"))
+        assertFalse(allowed.contains("ifconfig-ipv6"))
+    }
 }

@@ -89,6 +89,7 @@ class OpenVpnEngine(context: Context) :
                 proxy = options.proxy,
                 connectTimeoutSec = options.connectTimeoutSec,
                 overrideDns = options.dns.isNotEmpty(),
+                blockIpv6 = options.blockIpv6,
             )
             parser.parseConfig(StringReader(withOptions))
             parser.convertProfile()

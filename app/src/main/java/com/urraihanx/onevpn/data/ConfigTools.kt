@@ -396,6 +396,7 @@ object ConfigTools {
         proxy: ProxyConfig?,
         connectTimeoutSec: Int,
         overrideDns: Boolean = false,
+        blockIpv6: Boolean = false,
     ): String {
         val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\n]"), ""), password = proxy.password.replace(Regex("[\\r\n]"), ""))
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
@@ -415,8 +416,11 @@ object ConfigTools {
             val lowered = t.lowercase(Locale.ROOT)
             val key = lowered.split(Regex("\\s+"), limit = 2).firstOrNull().orEmpty()
             val isDnsPullFilter = key == "pull-filter" && lowered.contains("dhcp-option")
+            val isIpv6PullFilter = key == "pull-filter" &&
+                (lowered.contains("route-ipv6") || lowered.contains("ifconfig-ipv6"))
             val replaced = key == "connect-timeout" ||
                 isDnsPullFilter ||
+                isIpv6PullFilter ||
                 (useProxy && ovpnOverridable.containsMatchIn(line)) ||
                 (useProxy && key == "http-proxy-user-pass")
             if (replaced) continue
@@ -425,6 +429,10 @@ object ConfigTools {
         if (overrideDns) {
             out.add("""pull-filter ignore "dhcp-option DNS"""")
             out.add("""pull-filter ignore "dhcp-option DNS6"""")
+        }
+        if (blockIpv6) {
+            out.add("""pull-filter ignore "route-ipv6"""")
+            out.add("""pull-filter ignore "ifconfig-ipv6"""")
         }
         out.add("connect-timeout $connectTimeoutSec")
         if (useProxy) {
