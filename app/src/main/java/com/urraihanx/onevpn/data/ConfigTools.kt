@@ -234,8 +234,7 @@ object ConfigTools {
                 "pull-filter" -> {
                     val lowered = t.lowercase(Locale.ROOT)
                     if (lowered == """pull-filter ignore "route-ipv6"""" ||
-                        lowered == """pull-filter ignore "ifconfig-ipv6"""" ||
-                        lowered == """pull-filter ignore "dhcp-option dns""""
+                        lowered == """pull-filter ignore "ifconfig-ipv6""""
                     ) {
                         kept.add(t)
                     }
@@ -366,7 +365,12 @@ object ConfigTools {
      * Existing `connect-timeout` and proxy lines are replaced; everything else is kept.
      * The directives are parsed by the engine's own config parser.
      */
-    fun applyOpenVpnOptions(conf: String, proxy: ProxyConfig?, connectTimeoutSec: Int): String {
+    fun applyOpenVpnOptions(
+        conf: String,
+        proxy: ProxyConfig?,
+        connectTimeoutSec: Int,
+        overrideDns: Boolean = false,
+    ): String {
         val proxy = proxy?.copy(host = proxy.host.replace(Regex("[\\r\n]"), "").trim(), user = proxy.user.replace(Regex("[\\r\n]"), ""), password = proxy.password.replace(Regex("[\\r\n]"), ""))
         val useProxy = proxy != null && proxy.type != com.urraihanx.onevpn.data.ProxyType.NONE &&
             extractProtocol(conf, "UDP") == "TCP"
@@ -382,12 +386,19 @@ object ConfigTools {
                 skipBlock = "</http-proxy-user-pass>"
                 continue
             }
-            val key = t.substringBefore(' ').lowercase()
+            val lowered = t.lowercase(Locale.ROOT)
+            val key = lowered.split(Regex("\\s+"), limit = 2).firstOrNull().orEmpty()
+            val isDnsPullFilter = key == "pull-filter" && lowered.contains("dhcp-option")
             val replaced = key == "connect-timeout" ||
+                isDnsPullFilter ||
                 (useProxy && ovpnOverridable.containsMatchIn(line)) ||
                 (useProxy && key == "http-proxy-user-pass")
             if (replaced) continue
             out.add(line)
+        }
+        if (overrideDns) {
+            out.add("""pull-filter ignore "dhcp-option DNS"""")
+            out.add("""pull-filter ignore "dhcp-option DNS6"""")
         }
         out.add("connect-timeout $connectTimeoutSec")
         if (useProxy) {

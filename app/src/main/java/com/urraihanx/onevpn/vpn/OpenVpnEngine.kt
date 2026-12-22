@@ -83,8 +83,13 @@ class OpenVpnEngine(context: Context) :
 
         val profile: VpnProfile = try {
             val parser = ConfigParser()
-            // Handshake timeout and (TCP only) proxy go in as ordinary directives.
-            val withOptions = ConfigTools.applyOpenVpnOptions(config, options.proxy, options.connectTimeoutSec)
+            // Handshake timeout, DNS pull-filter policy, and (TCP only) proxy go in as directives.
+            val withOptions = ConfigTools.applyOpenVpnOptions(
+                conf = config,
+                proxy = options.proxy,
+                connectTimeoutSec = options.connectTimeoutSec,
+                overrideDns = options.dns.isNotEmpty(),
+            )
             parser.parseConfig(StringReader(withOptions))
             parser.convertProfile()
         } catch (e: Exception) {

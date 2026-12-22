@@ -182,4 +182,24 @@ class ConfigToolsTest {
         assertTrue(clean.contains("<tls-auth>"))
         assertTrue(clean.contains("0123456789abcdef0123456789abcdef"))
     }
+
+    @Test fun openVpnDnsPullFilterOnlyBlocksServerDnsWhenOverrideActive() {
+        val published = """
+            client
+            dev tun
+            proto tcp
+            remote 93.184.216.34 443
+            pull-filter ignore "dhcp-option DNS"
+            dhcp-option DNS 1.1.1.2
+        """.trimIndent()
+        val sanitized = ConfigTools.sanitizeOvpn(published)
+        assertFalse(sanitized.contains("dhcp-option"))
+
+        val withoutOverride = ConfigTools.applyOpenVpnOptions(sanitized, null, 25, overrideDns = false)
+        assertFalse(withoutOverride.contains("""pull-filter ignore "dhcp-option DNS""""))
+
+        val withOverride = ConfigTools.applyOpenVpnOptions(sanitized, null, 25, overrideDns = true)
+        assertTrue(withOverride.contains("""pull-filter ignore "dhcp-option DNS""""))
+        assertTrue(withOverride.contains("""pull-filter ignore "dhcp-option DNS6""""))
+    }
 }
