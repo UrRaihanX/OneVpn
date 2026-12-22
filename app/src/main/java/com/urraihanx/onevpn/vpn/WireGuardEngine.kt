@@ -71,16 +71,24 @@ class WireGuardEngine(
     private var statsJob: Job? = null
 
     override fun start(server: Server, config: String, username: String, password: String, options: TunnelOptions) {
+        val effectiveOptions = if (options.splitActive) {
+            val pm = appContext.packageManager
+            val installed = options.splitApps.filterTo(linkedSetOf()) { pkg ->
+                runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+            }
+            options.copy(splitApps = installed)
+        } else options
+
         // Validate synchronously so a bad profile reports through the caller.
         val parsed: Config = try {
-            val text = ConfigTools.applyWireGuardTunnel(config, options)
+            val text = ConfigTools.applyWireGuardTunnel(config, effectiveOptions)
             Config.parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         } catch (e: Exception) {
             throw IllegalArgumentException("Could not read the WireGuard configuration: ${e.message}")
         }
         AppLog.i(
             "WireGuard",
-            "start: lan=${options.allowLan} blockV6=${options.blockIpv6} mtu=${options.mtu} dns=${options.dns}",
+            "start: lan=${effectiveOptions.allowLan} blockV6=${effectiveOptions.blockIpv6} mtu=${effectiveOptions.mtu} dns=${effectiveOptions.dns}",
         )
         val myGen = sessionGen.incrementAndGet()
         scope.launch(Dispatchers.IO) {

@@ -52,7 +52,7 @@ object ConfigTools {
     private val safeX509NameRegex = Regex("""^[A-Za-z0-9._:=/* -]{1,256}$""")
     private val remoteLine = Regex("""^remote\s+([^\s#;]+)\s+(\d+)""", RegexOption.MULTILINE)
     private val wgScriptLine = Regex(
-        """^\s*(PreUp|PostUp|PreDown|PostDown|SaveConfig|Table)\s*=.*$""",
+        """^\s*(PreUp|PostUp|PreDown|PostDown|SaveConfig|Table|IncludedApplications|ExcludedApplications)\s*=.*$""",
         RegexOption.IGNORE_CASE,
     )
     private val wgEndpoint = Regex("""^\s*Endpoint\s*=\s*(\S+)""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
@@ -446,9 +446,9 @@ object ConfigTools {
         return out.joinToString("\n").trimEnd() + "\n"
     }
 
-    private val privateRanges = listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    private val privateRanges = listOf("10.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")
 
-    /** 0.0.0.0/0 minus the three private ranges, as the smallest list of CIDR blocks. */
+    /** 0.0.0.0/0 minus private and link-local ranges, as the smallest list of CIDR blocks. */
     internal fun ipv4WithoutPrivate(): List<String> {
         var blocks = listOf(0L to 0)
         for (range in privateRanges) {
@@ -483,9 +483,9 @@ object ConfigTools {
      * Adds MTU, LAN bypass and IPv6 handling to a WireGuard profile, on top of
      * [applyWireGuardOptions] (DNS and split tunneling).
      *
-     * LAN bypass rewrites a full-tunnel `0.0.0.0/0` into the same space minus the private
-     * ranges. IPv6 blocking adds `::/0` to a full-tunnel peer so IPv6 enters the tunnel
-     * instead of leaving through the normal network.
+     * LAN bypass rewrites a full-tunnel `0.0.0.0/0` (or `0.0.0.0/1, 128.0.0.0/1`) into
+     * the same space minus private/link-local ranges. IPv6 blocking adds `::/0` to a
+     * full-tunnel peer so IPv6 enters the tunnel instead of leaving through the normal network.
      */
     fun applyWireGuardTunnel(conf: String, o: TunnelOptions): String {
         val base = applyWireGuardOptions(conf, o.dns, o.splitMode, o.splitApps)
@@ -515,11 +515,21 @@ object ConfigTools {
                 val hasZeroRoute = "0.0.0.0/0" in items
                 val hasSplitDefault = "0.0.0.0/1" in items && "128.0.0.0/1" in items
                 val full = hasZeroRoute || hasSplitDefault
+                val hasIpv6Full = "::/0" in items || ("::/1" in items && "8000::/1" in items)
                 val next = ArrayList<String>()
+                var lanInserted = false
                 for (item in items) {
-                    if (item == "0.0.0.0/0" && o.allowLan) next.addAll(lanBlocks) else next.add(item)
+                    val isFullV4Part = item == "0.0.0.0/0" || (hasSplitDefault && (item == "0.0.0.0/1" || item == "128.0.0.0/1"))
+                    if (isFullV4Part && o.allowLan) {
+                        if (!lanInserted) {
+                            next.addAll(lanBlocks)
+                            lanInserted = true
+                        }
+                    } else {
+                        next.add(item)
+                    }
                 }
-                if (full && o.blockIpv6 && "::/0" !in items) next.add("::/0")
+                if (full && o.blockIpv6 && !hasIpv6Full) next.add("::/0")
                 out.add("AllowedIPs = " + next.joinToString(", "))
                 continue
             }

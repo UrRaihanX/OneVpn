@@ -225,4 +225,29 @@ class ConfigToolsTest {
         assertTrue(updated.contains("<cert>\nNEW-CERT\n</cert>"))
         assertTrue(updated.contains("<key>\nNEW-KEY\n</key>"))
     }
+
+    @Test fun sanitizeWireGuardStripsEmbeddedSplitTunnelBypassAndSupportsSplitHalfLanBypass() {
+        val raw = """
+            [Interface]
+            PrivateKey = secret
+            ExcludedApplications = com.android.chrome
+            IncludedApplications = com.example.only
+            [Peer]
+            PublicKey = pub
+            Endpoint = 93.184.216.34:51820
+            AllowedIPs = 0.0.0.0/1, 128.0.0.0/1
+        """.trimIndent()
+        val clean = ConfigTools.sanitizeWireGuard(raw)
+        assertFalse(clean.contains("ExcludedApplications"))
+        assertFalse(clean.contains("IncludedApplications"))
+
+        val tunneled = ConfigTools.applyWireGuardTunnel(
+            clean,
+            TunnelOptions(allowLan = true, blockIpv6 = true),
+        )
+        assertFalse(tunneled.contains("0.0.0.0/1"))
+        assertFalse(tunneled.contains("128.0.0.0/1"))
+        assertTrue(tunneled.contains("::/0"))
+        assertFalse(tunneled.contains("169.254.0.0/16"))
+    }
 }
