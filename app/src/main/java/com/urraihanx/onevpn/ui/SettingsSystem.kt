@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,9 @@ import com.urraihanx.onevpn.data.ThemeMode
 import com.urraihanx.onevpn.system.LogExport
 import com.urraihanx.onevpn.system.UpdateDownloadState
 import com.urraihanx.onevpn.system.UpdateResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun themeLabel(t: ThemeMode): String = stringResource(
@@ -121,6 +125,7 @@ fun UpdateDialog(update: UpdateResult.Available, onDismiss: () -> Unit, onDownlo
 @Composable
 fun LogsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val version by AppLog.version.collectAsStateWithLifecycle()
     val lines = remember(version) { AppLog.snapshot() }
     val listState = rememberLazyListState()
@@ -128,8 +133,14 @@ fun LogsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) {
-            val ok = LogExport.writeTo(ctx, uri)
-            android.widget.Toast.makeText(ctx, if (ok) R.string.msg_log_saved else R.string.msg_log_save_failed, android.widget.Toast.LENGTH_SHORT).show()
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { LogExport.writeTo(ctx, uri) }
+                android.widget.Toast.makeText(
+                    ctx,
+                    if (ok) R.string.msg_log_saved else R.string.msg_log_save_failed,
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         }
     }
 
@@ -163,7 +174,16 @@ fun LogsPage(prefs: Prefs, vm: SettingsViewModel, onBack: () -> Unit) {
                 border = BorderStroke(1.dp, Ov.line),
             ) { Text(stringResource(R.string.logs_save), color = Ov.text) }
             OutlinedButton(
-                onClick = { ctx.startActivity(LogExport.shareIntent(ctx)) },
+                onClick = {
+                    scope.launch {
+                        val intent = runCatching { withContext(Dispatchers.IO) { LogExport.shareIntent(ctx) } }.getOrNull()
+                        if (intent != null) {
+                            ctx.openExternal(intent)
+                        } else {
+                            android.widget.Toast.makeText(ctx, R.string.msg_log_save_failed, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
                 border = BorderStroke(1.dp, Ov.line),
             ) { Text(stringResource(R.string.logs_share), color = Ov.text) }
             OutlinedButton(

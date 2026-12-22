@@ -14,6 +14,7 @@ import com.urraihanx.onevpn.data.Settings
 import com.urraihanx.onevpn.data.VpnType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -165,7 +167,7 @@ class VpnController(
         AppLog.i(TAG, "Auto-connect: $reason")
         connectJob?.cancel()
         connectJob = scope.launch {
-            val server = picker.lastUsed() ?: picker.pickBest()?.server
+            val server = withContext(Dispatchers.IO) { picker.lastUsed() } ?: picker.pickBest()?.server
             if (server == null) {
                 preferredRetry = if (allowPrompt) null else reason
                 fail("No reachable server found.", ErrorKind.OTHER)

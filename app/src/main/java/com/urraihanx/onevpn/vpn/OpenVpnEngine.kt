@@ -357,11 +357,14 @@ class OpenVpnEngine(context: Context) :
 
     /** Remove temporary log-cache files written by the embedded ics-openvpn engine. */
     private fun clearOpenVpnLogCache() {
-        context.cacheDir.listFiles()?.filter { file ->
-            file.name.equals("logcache.dat", ignoreCase = true) ||
-                file.name.startsWith("ics-openvpn", ignoreCase = true)
-        }?.forEach { file ->
-            runCatching { if (file.isDirectory) file.deleteRecursively() else file.delete() }
+        val cacheDir = context.cacheDir
+        ioExecutor.execute {
+            cacheDir.listFiles()?.filter { file ->
+                file.name.equals("logcache.dat", ignoreCase = true) ||
+                    file.name.startsWith("ics-openvpn", ignoreCase = true)
+            }?.forEach { file ->
+                runCatching { if (file.isDirectory) file.deleteRecursively() else file.delete() }
+            }
         }
     }
 
@@ -401,5 +404,9 @@ class OpenVpnEngine(context: Context) :
         const val TAG = "OneVpnOpenVpn"
         const val STOP_RETRY_INTERVAL_MS = 500L
         const val STOP_RETRY_ATTEMPTS = 20
+        val ioExecutor: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "onevpn-ovpn-io").apply { isDaemon = true }
+            }
     }
 }
