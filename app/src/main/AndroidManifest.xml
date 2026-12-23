@@ -106,11 +106,10 @@
             android:permission="android.permission.BIND_VPN_SERVICE"
             tools:node="merge" />
 
-        <!-- Lock down library-provided activities so external apps cannot launch them directly. -->
+        <!-- Remove unused uninstantiatable VPNHelper entry and lock down library activities. -->
         <activity
             android:name="de.blinkt.openvpn.VPNHelper"
-            android:exported="false"
-            tools:replace="android:exported" />
+            tools:node="remove" />
         <activity
             android:name="de.blinkt.openvpn.LaunchVPN"
             android:exported="false"
