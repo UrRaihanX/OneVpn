@@ -2,6 +2,7 @@ package com.urraihanx.onevpn.data
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -37,7 +38,41 @@ data class LeakTestResult(
     val externalDns: List<ExternalDnsServer> = emptyList(),
     val externalDnsLeaking: Boolean? = null,
     val error: String? = null,
-)
+) {
+    /**
+     * bash.ws reports "may be leaking" whenever the DNS resolver ASN/IP differs from the HTTP exit
+     * IP — which happens both for public resolvers (1.1.1.1, 8.8.8.8) and when a VPNGate relay
+     * forwards port-53 queries through a resolver in the VPN exit country. Treat resolvers as safe
+     * only when EVERY observed resolver either sits in the VPN exit country or belongs to the
+     * user's configured public DNS provider.
+     */
+    fun resolversSafeForTunnel(expectedDns: List<String>, serverCountry: String = ""): Boolean {
+        if (externalDns.isEmpty()) return false
+        val exitCountry = location.substringAfterLast(", ", missingDelimiterValue = location)
+            .trim()
+            .ifBlank { serverCountry.trim() }
+        val expectedSet = expectedDns.map { it.trim() }.toSet()
+        return externalDns.all { resolver ->
+            resolver.ip in expectedSet ||
+                (exitCountry.isNotBlank() && resolver.country.equals(exitCountry, ignoreCase = true)) ||
+                matchesExpectedProvider(resolver, expectedSet)
+        }
+    }
+
+    private fun matchesExpectedProvider(resolver: ExternalDnsServer, expected: Set<String>): Boolean {
+        if (expected.isEmpty()) return false
+        val org = resolver.org.lowercase()
+        if (org.isBlank()) return false
+        val wantsCloudflare = expected.any { it in setOf("1.1.1.1", "1.0.0.1", "1.1.1.2", "1.0.0.2") }
+        val wantsGoogle = expected.any { it in setOf("8.8.8.8", "8.8.4.4") }
+        val wantsQuad9 = expected.any { it in setOf("9.9.9.9", "149.112.112.112") }
+        val wantsAdGuard = expected.any { it in setOf("94.140.14.14", "94.140.15.15") }
+        return (wantsCloudflare && "cloudflare" in org) ||
+            (wantsGoogle && "google" in org) ||
+            (wantsQuad9 && ("quad9" in org || "woodynet" in org || "packet clearing" in org)) ||
+            (wantsAdGuard && ("adguard" in org || "dataclub" in org))
+    }
+}
 
 class LeakChecker(
     context: Context,
@@ -86,8 +121,14 @@ class LeakChecker(
 
     private fun activeDnsServers(): List<String> = runCatching {
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = cm.activeNetwork ?: return@runCatching emptyList()
-        val props = cm.getLinkProperties(active) ?: return@runCatching emptyList()
+        // cm.activeNetwork returns the underlying cellular/Wi-Fi network on Android; prefer the
+        // active TRANSPORT_VPN interface when a tunnel is up so we check the tunnel's real DNS.
+        @Suppress("DEPRECATION")
+        val vpnNetwork = cm.allNetworks.firstOrNull { network ->
+            cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        val target = vpnNetwork ?: cm.activeNetwork ?: return@runCatching emptyList()
+        val props = cm.getLinkProperties(target) ?: return@runCatching emptyList()
         props.dnsServers.mapNotNull { it.hostAddress?.trim() }.filter { it.isNotEmpty() }.distinct()
     }.getOrDefault(emptyList())
 

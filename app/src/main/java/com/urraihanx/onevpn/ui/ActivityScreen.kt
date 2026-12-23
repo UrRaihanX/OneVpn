@@ -63,12 +63,13 @@ fun ActivityScreen(
     val localDnsMatches = expectedDns.isNotEmpty() &&
         leak.dnsServers.isNotEmpty() &&
         leak.dnsServers.all { it in expectedDns }
+    val localDnsOk = leak.dnsServers.isEmpty() || expectedDns.isEmpty() || localDnsMatches
     val dnsStatus = when {
         !vpn.isConnected -> R.string.leak_status_vpn_off
-        leak.externalDnsLeaking == true -> R.string.leak_dns_warning
-        leak.externalDnsLeaking == false && (leak.dnsServers.isEmpty() || expectedDns.isEmpty() || localDnsMatches) ->
-            R.string.leak_dns_safe
-        leak.externalDnsLeaking == false -> R.string.leak_dns_warning
+        leak.externalDnsLeaking == false && localDnsOk -> R.string.leak_dns_safe
+        leak.externalDnsLeaking == true && localDnsOk &&
+            leak.resolversSafeForTunnel(expectedDns, vpn.server?.country.orEmpty()) -> R.string.leak_dns_safe
+        leak.externalDnsLeaking == true || leak.externalDnsLeaking == false -> R.string.leak_dns_warning
         else -> R.string.leak_status_unverified
     }
 
@@ -225,7 +226,7 @@ fun ActivityScreen(
                     expectedDns.isNotEmpty() && vpn.isConnected -> expectedDns.joinToString("  ·  ")
                     else -> "—"
                 }
-                LeakMetaRow(stringResource(R.string.leak_dns_active), shownDns)
+                LeakMetaRow(stringResource(R.string.leak_dns_active), shownDns, maxLines = 3)
                 if (!leak.checking && leak.publicIp.isEmpty() && leak.error == null) {
                     Spacer(Modifier.height(Space.xs))
                     Text(stringResource(R.string.leak_idle), color = Ov.dim, style = MaterialTheme.typography.bodySmall)
@@ -273,15 +274,18 @@ fun ActivityScreen(
 }
 
 @Composable
-private fun LeakMetaRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun LeakMetaRow(label: String, value: String, maxLines: Int = 1) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = if (maxLines > 1) Alignment.Top else Alignment.CenterVertically,
+    ) {
         Text(label, color = Ov.faint, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(Space.sm))
         Text(
             value,
             color = Ov.dim,
             style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

@@ -249,4 +249,41 @@ class SecurityFixesTest {
             ),
         )
     }
+
+    @Test
+    fun dnsLeakVerdictAllowsExitCountryAndConfiguredDnsButFlagsRealLeak() {
+        val cloudflare = listOf("1.1.1.1", "1.0.0.1")
+        val japanExitVultrDns = com.urraihanx.onevpn.data.LeakTestResult(
+            location = "Tokyo, Japan",
+            externalDns = listOf(
+                com.urraihanx.onevpn.data.ExternalDnsServer("167.179.109.118", "The Constant Company LLC", "Japan"),
+            ),
+            externalDnsLeaking = true,
+        )
+        assertTrue(japanExitVultrDns.resolversSafeForTunnel(cloudflare))
+
+        val cloudflareAnycast = japanExitVultrDns.copy(
+            externalDns = listOf(
+                com.urraihanx.onevpn.data.ExternalDnsServer("172.71.100.1", "Cloudflare, Inc.", "Singapore"),
+            ),
+        )
+        assertTrue(cloudflareAnycast.resolversSafeForTunnel(cloudflare))
+
+        val realIspLeak = japanExitVultrDns.copy(
+            externalDns = listOf(
+                com.urraihanx.onevpn.data.ExternalDnsServer("180.234.0.1", "Grameenphone Ltd", "Bangladesh"),
+            ),
+        )
+        assertFalse(realIspLeak.resolversSafeForTunnel(cloudflare))
+
+        val mixedLeak = japanExitVultrDns.copy(
+            externalDns = listOf(
+                com.urraihanx.onevpn.data.ExternalDnsServer("167.179.109.118", "The Constant Company LLC", "Japan"),
+                com.urraihanx.onevpn.data.ExternalDnsServer("180.234.0.1", "Grameenphone Ltd", "Bangladesh"),
+            ),
+        )
+        assertFalse(mixedLeak.resolversSafeForTunnel(cloudflare))
+
+        assertFalse(japanExitVultrDns.copy(externalDns = emptyList()).resolversSafeForTunnel(cloudflare))
+    }
 }
