@@ -157,6 +157,20 @@ Final verified commits:
 - **Fix Applied**: Serialized connect/permission/failover via `connectLock` + `connectJob`, handled `CancellationException` cleanly during `PREPARING`, prevented false kill-switch triggers during server switches, and replaced `WireGuardEngine.stopRequested` with monotonic `AtomicLong` session tokens.
 - **Status**: **Fixed** (`OneVpn@315795f`; compile & unit tests verified; rapid-tap UI check in `docs/MANUAL_TEST.md`).
 
+#### H-10 — Repeated `AUTH_FAILED` Drops on Congested Public VPNGate (SoftEther) Relays
+- **Severity**: High
+- **Location**: `OneVpn/vpn/VpnController.kt`, `OneVpn/data/ServerPicker.kt`, `res/values*/strings.xml`
+- **Root Cause**: SoftEther / VPNGate relays reply with `AUTH_FAILED` ~5–6 seconds after `PUSH_REQUEST` whenever their SecureNAT DHCP pool or session capacity is temporarily congested, even though the shared `vpn`/`vpn` credentials are valid. `VpnController` previously aborted immediately on `ErrorKind.AUTH` with no retry or failover, forcing users to tap Connect repeatedly.
+- **Fix Applied**: Added `isTransientAuthFailure` for synced public free VPNGate relays during initial connect (leaving imported and private profiles untouched), with 2 automatic same-server backoff retries (`2.5s`, `5s`) in `Stage.RECONNECTING` and country-preferring failover across up to 3 relays (`ServerPicker.pickBest(..., preferredCountryCode)`), plus clear localized busy-server messages.
+- **Status**: **Fixed** (`OneVpn@5420ae7`; unit-tested; on-device test not verified).
+
+#### H-11 — DNS Leak Test False Alarm (`TRANSPORT_VPN` Ignored, Exit-Country/Configured DNS Flagged) & Truncated DNS Row
+- **Severity**: High
+- **Location**: `OneVpn/data/LeakChecker.kt`, `OneVpn/ui/ActivityScreen.kt`
+- **Root Cause**: `LeakChecker.activeDnsServers()` queried `cm.activeNetwork` (the underlying cellular/Wi-Fi network on Android instead of the `TRANSPORT_VPN` interface), making `localDnsMatches` fail even when `1.1.1.1`/`1.0.0.1` were applied on the tunnel. In addition, `bash.ws` marks `"DNS may be leaking"` whenever the recursive resolver ASN differs from the VPN exit IP (including Cloudflare/Google DNS and VPNGate relays forwarding DNS inside the exit country), and `LeakMetaRow` truncated `Active DNS` to 1 line, hiding the resolver country.
+- **Fix Applied**: Inspected `TRANSPORT_VPN` network `LinkProperties` first in `activeDnsServers()`; added `LeakTestResult.resolversSafeForTunnel()` so resolvers are treated as safe only when every observed resolver is in the VPN exit country or matches the user's configured public DNS provider (real ISP leaks still trigger red `Check DNS`); increased `Active DNS` row to `maxLines = 3`.
+- **Status**: **Fixed** (`OneVpn@3e56db0`; unit-tested; on-device test not verified).
+
 ---
 
 ### Medium
@@ -220,6 +234,13 @@ Final verified commits:
 - **Location**: `OneVpn/LICENSE`, `OneVpn/THIRD_PARTY_LICENSES.md`, `app/build.gradle.kts`
 - **Fix Applied**: Added official GNU GPL v2.0 `LICENSE` file (`b552471`) and `THIRD_PARTY_LICENSES.md` (`187fed7`) documenting GPL-2.0 obligations for `openvpn_library`, Apache-2.0 for WireGuard/OkHttp/AndroidX, and OFL-1.1 for fonts.
 - **Status**: **Fixed** (`OneVpn@187fed7`, `b552471`).
+
+#### M-11 — Default `blinkt.de` Search Domain Leak & Partial OpenVPN Management Auth Log Redaction
+- **Severity**: Medium
+- **Location**: `OneVpn/vpn/OpenVpnEngine.kt`, `OneVpn/data/AppLog.kt`
+- **Root Cause**: `ics-openvpn`'s `VpnProfile` defaults `mSearchDomain` to `"blinkt.de"` (appending `.blinkt.de` to single-label DNS queries when overriding DNS), and `AppLog.redact()` only masked the first token (`"Auth"`) after `username`/`password` in `MANAGEMENT: CMD 'username "Auth" <user>'`, leaving the actual username/password exposed in exported logs.
+- **Fix Applied**: Cleared `profile.mSearchDomain` when `"blinkt.de"` or custom DNS is active in `OpenVpnEngine.start()`; added a dedicated `mgmtAuthCmd` regex in `AppLog.redact()` to mask the full OpenVPN management `username`/`password` command payload.
+- **Status**: **Fixed** (`OneVpn@109bcc9`; unit-tested; on-device test not verified).
 
 ---
 
