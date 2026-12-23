@@ -18,7 +18,7 @@ object ManifestVerifier {
      * until the signing keypair is provisioned). Once populated, every synced manifest
      * MUST carry a valid `.sig` file signed by the matching private key.
      */
-    const val PINNED_PUBLIC_KEY_B64: String = ""
+    const val PINNED_PUBLIC_KEY_B64: String = "QsWHJu4IUz2vccf60jv40iEPJljkh+2XcJzILDU0rJg="
 
     private val ZERO = BigInteger.ZERO
     private val ONE = BigInteger.ONE
