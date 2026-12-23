@@ -109,6 +109,7 @@
         <!-- Remove unused uninstantiatable VPNHelper entry and lock down library activities. -->
         <activity
             android:name="de.blinkt.openvpn.VPNHelper"
+            tools:ignore="Instantiatable"
             tools:node="remove" />
         <activity
             android:name="de.blinkt.openvpn.LaunchVPN"
