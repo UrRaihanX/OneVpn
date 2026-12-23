@@ -286,6 +286,8 @@
     <string name="detail_closing_tunnel">টানেল বন্ধ হচ্ছে</string>
     <string name="detail_preparing_profile">প্রোফাইল প্রস্তুত হচ্ছে</string>
     <string name="detail_waiting_permission">VPN অনুমতির অপেক্ষায়</string>
+    <string name="detail_server_busy_retrying">সার্ভার ব্যস্ত, আবার চেষ্টা করা হচ্ছে (%1$d/%2$d)…</string>
+    <string name="detail_server_busy_switching">সার্ভার ব্যস্ত, অন্য সার্ভার চেষ্টা করা হচ্ছে…</string>
     <string name="update_open_release">রিলিজ পেজ খুলুন</string>
     <string name="update_dialog_body_browser">আপনার কাছে %1$s রয়েছে। নতুন সংস্করণ ডাউনলোড করতে ব্রাউজারে GitHub রিলিজ পেজ খুলুন।</string>
     <string name="msg_update_started">আপডেট ডাউনলোড ও যাচাই হচ্ছে…</string>
@@ -294,6 +296,7 @@
     <string name="err_prev_session_timeout">আগের VPN সেশন সময়মতো বন্ধ হয়নি। আবার চেষ্টা করুন।</string>
     <string name="err_load_profile">সার্ভার প্রোফাইল লোড করা যায়নি।</string>
     <string name="err_vpn_permission_needed">VPN অনুমতি প্রয়োজন। OneVPN একবার খুলে অনুমতি দিন।</string>
+    <string name="err_auth_busy">এই ফ্রি সার্ভারটি এখন ব্যস্ত, সংযোগ নিচ্ছে না। অনুগ্রহ করে অন্য লোকেশন বেছে নিন।</string>
     <string name="err_auth_required">এই OpenVPN প্রোফাইলের জন্য ইউজারনেম ও পাসওয়ার্ড প্রয়োজন।</string>
     <string name="err_vpn_start">VPN চালু করা যায়নি।</string>
     <string name="err_connection_timeout">সংযোগের সময় শেষ হয়েছে। অন্য একটি সার্ভার চেষ্টা করুন।</string>

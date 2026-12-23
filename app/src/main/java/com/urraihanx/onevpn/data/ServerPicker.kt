@@ -47,13 +47,33 @@ class ServerPicker(
      * Probes candidates and returns the best one, or null when nothing answers.
      * [fallbackUsed] is true when nothing matched the Protocol settings and the best overall was taken.
      */
-    suspend fun pickBest(excludeIds: Set<String> = emptySet()): Pick? = withContext(Dispatchers.IO) {
+    suspend fun pickBest(
+        excludeIds: Set<String> = emptySet(),
+        preferredCountryCode: String? = null,
+    ): Pick? = withContext(Dispatchers.IO) {
         val p = settings.current
         val all = allServers().filterNot { it.id in excludeIds }
         if (all.isEmpty()) return@withContext null
 
         val matching = all.filter { matches(it, p) }
-        val pool = matching.ifEmpty { all }
+        val basePool = matching.ifEmpty { all }
+        val fallbackUsed = matching.isEmpty() && p.hasProtocolFilter()
+
+        if (!preferredCountryCode.isNullOrBlank()) {
+            val sameCountry = basePool.filter { it.countryCode.equals(preferredCountryCode, ignoreCase = true) }
+            if (sameCountry.isNotEmpty()) {
+                pickFromPool(sameCountry, p, fallbackUsed)?.let { return@withContext it }
+                val others = basePool.filterNot { it.countryCode.equals(preferredCountryCode, ignoreCase = true) }
+                if (others.isNotEmpty()) {
+                    return@withContext pickFromPool(others, p, fallbackUsed)
+                }
+                return@withContext null
+            }
+        }
+        pickFromPool(basePool, p, fallbackUsed)
+    }
+
+    private suspend fun pickFromPool(pool: List<Server>, p: Prefs, fallbackUsed: Boolean): Pick? {
         val shortlist = pool
             .sortedBy { it.pingMs ?: Int.MAX_VALUE }
             .take(SHORTLIST)
@@ -67,9 +87,9 @@ class ServerPicker(
             val udpFallback = shortlist
                 .filter { it.vpnType == VpnType.WIREGUARD || it.transport != "TCP" }
                 .maxByOrNull { it.speedMbps ?: 0.0 }
-                ?: return@withContext null
+                ?: return null
             AppLog.d(TAG, "Picked ${udpFallback.name} via UDP/WireGuard fallback (no TCP/ICMP probe response)")
-            return@withContext Pick(udpFallback, fallbackUsed = matching.isEmpty() && p.hasProtocolFilter())
+            return Pick(udpFallback, fallbackUsed = fallbackUsed)
         }
 
         val ranked = first.sortedBy { it.second }
@@ -94,7 +114,7 @@ class ServerPicker(
             }
         }
         AppLog.d(TAG, "Picked ${best.name} (${best.pingMs} ms) mode=${p.serverSelection} pool=${pool.size}")
-        Pick(best, fallbackUsed = matching.isEmpty() && p.hasProtocolFilter())
+        return Pick(best, fallbackUsed = fallbackUsed)
     }
 
     private fun Prefs.hasProtocolFilter(): Boolean =

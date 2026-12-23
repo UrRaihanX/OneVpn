@@ -192,4 +192,61 @@ class SecurityFixesTest {
         assertFalse("PEM key leaked: $clean", clean.contains("MIIEowIBAAKCAQEA"))
         assertTrue(clean.contains("[REDACTED PRIVATE KEY]"))
     }
+
+    @Test
+    fun transientAuthFailureAppliesOnlyToSyncedPublicVpnGateRelays() {
+        val vpnGate = com.urraihanx.onevpn.data.Server(
+            id = "219_100_37_220_443_tcp",
+            name = "219.100.37.220:443",
+            host = "219.100.37.220",
+            countryCode = "JP",
+            source = "VPNGate",
+            username = "vpn",
+            password = "vpn",
+        )
+        val riseup = com.urraihanx.onevpn.data.Server(
+            id = "riseup_1",
+            name = "Riseup",
+            host = "198.252.153.1",
+            countryCode = "US",
+            source = "RiseupVPN",
+        )
+        val imported = vpnGate.copy(id = "imp1", imported = true)
+
+        assertTrue(
+            com.urraihanx.onevpn.vpn.VpnController.isTransientAuthFailure(
+                vpnGate,
+                wasConnected = false,
+                kind = com.urraihanx.onevpn.vpn.ErrorKind.AUTH,
+            ),
+        )
+        assertFalse(
+            com.urraihanx.onevpn.vpn.VpnController.isTransientAuthFailure(
+                vpnGate,
+                wasConnected = true,
+                kind = com.urraihanx.onevpn.vpn.ErrorKind.AUTH,
+            ),
+        )
+        assertFalse(
+            com.urraihanx.onevpn.vpn.VpnController.isTransientAuthFailure(
+                riseup,
+                wasConnected = false,
+                kind = com.urraihanx.onevpn.vpn.ErrorKind.AUTH,
+            ),
+        )
+        assertFalse(
+            com.urraihanx.onevpn.vpn.VpnController.isTransientAuthFailure(
+                imported,
+                wasConnected = false,
+                kind = com.urraihanx.onevpn.vpn.ErrorKind.AUTH,
+            ),
+        )
+        assertFalse(
+            com.urraihanx.onevpn.vpn.VpnController.isTransientAuthFailure(
+                vpnGate,
+                wasConnected = false,
+                kind = com.urraihanx.onevpn.vpn.ErrorKind.OTHER,
+            ),
+        )
+    }
 }

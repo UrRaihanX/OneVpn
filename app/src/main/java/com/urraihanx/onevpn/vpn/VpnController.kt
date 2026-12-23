@@ -90,6 +90,7 @@ class VpnController(
     private val failedServerIds = linkedSetOf<String>()
     private var failoverAttempts = 0
     private var autoRetries = 0
+    private val authRetriesByServer = HashMap<String, Int>()
     private var connectedAt = 0L
     private var switchJob: Job? = null
 
@@ -131,6 +132,7 @@ class VpnController(
         switching = false
         timedOut = false
         failedServerIds.clear()
+        authRetriesByServer.clear()
         failoverAttempts = 0
         awaitingNetwork = false
         preferredRetry = null
@@ -276,7 +278,12 @@ class VpnController(
             }
             userStopped = false
             timedOut = false
-            if (!isAutoRetry) autoRetries = 0
+            if (!isAutoRetry) {
+                autoRetries = 0
+                authRetriesByServer.clear()
+                failedServerIds.clear()
+                failoverAttempts = 0
+            }
             settings.update { it.copy(selectedId = server.id) }
             _state.update {
                 VpnUiState(stage = Stage.PREPARING, detail = app.getString(R.string.detail_preparing_profile), server = server)
@@ -422,6 +429,7 @@ class VpnController(
                 connectedAt = System.currentTimeMillis()
                 timedOut = false
                 failedServerIds.clear()
+                authRetriesByServer.clear()
                 failoverAttempts = 0
                 _state.update {
                     it.copy(
@@ -456,10 +464,14 @@ class VpnController(
                     if (settings.current.killSwitch) KillSwitchService.start(app)
                 }
                 if (switching) return
+                if (!userStopped && isTransientAuthFailure(server, wasConnected, _state.value.errorKind)) {
+                    handleBusyServer(server!!)
+                    return
+                }
                 if (timedOut && !userStopped && server != null && !server.imported) {
                     failedServerIds.add(server.id)
                     timedOut = false
-                    scheduleFailover()
+                    scheduleFailover(preferredCountryCode = server.countryCode)
                 } else {
                     maybeAutoReconnect(server, wasConnected, event.intended)
                 }
@@ -501,7 +513,9 @@ class VpnController(
                 val engine = active
                 if (engine == null) {
                     _state.update { it.reset(keepError = true) }
-                    if (timedOutServer != null && !timedOutServer.imported) scheduleFailover()
+                    if (timedOutServer != null && !timedOutServer.imported) {
+                        scheduleFailover(preferredCountryCode = timedOutServer.countryCode)
+                    }
                 } else {
                     _state.update { it.copy(stage = Stage.DISCONNECTING, detail = app.getString(R.string.detail_closing_tunnel)) }
                     engine.stop()
@@ -515,13 +529,89 @@ class VpnController(
         timeoutJob = null
     }
 
-    private fun scheduleFailover() {
-        if (userStopped || failoverAttempts >= MAX_FAILOVER_ATTEMPTS) return
+    /**
+     * Public VPNGate (SoftEther) relays reply with AUTH_FAILED when their SecureNAT DHCP pool or
+     * session limit is temporarily congested, even though the shared vpn/vpn credentials are valid.
+     * Retry the same relay with a short backoff first, then fail over to another relay (preferring
+     * the same country) before surfacing a clear busy-server error.
+     */
+    private fun handleBusyServer(server: Server) {
+        if (!underlyingOnline) {
+            _state.update {
+                it.reset(keepServer = true).copy(
+                    error = app.getString(R.string.err_auth_busy),
+                    errorKind = ErrorKind.AUTH,
+                )
+            }
+            return
+        }
+        val tries = authRetriesByServer.merge(server.id, 1, Int::plus) ?: 1
+        if (tries <= MAX_SAME_SERVER_AUTH_RETRIES) {
+            AppLog.i(TAG, "Server ${server.name} rejected login (busy), retrying ($tries/$MAX_SAME_SERVER_AUTH_RETRIES)")
+            _state.update {
+                it.copy(
+                    stage = Stage.RECONNECTING,
+                    detail = app.getString(R.string.detail_server_busy_retrying, tries, MAX_SAME_SERVER_AUTH_RETRIES),
+                    error = null,
+                    errorKind = ErrorKind.NONE,
+                )
+            }
+            retryJob?.cancel()
+            retryJob = scope.launch {
+                delay(AUTH_RETRY_DELAY_MS * tries)
+                if (userStopped || _state.value.stage != Stage.RECONNECTING) return@launch
+                connectJob?.cancel()
+                connectJob = scope.launch { doConnect(server, isAutoRetry = true) }
+            }
+            return
+        }
+        authRetriesByServer.remove(server.id)
+        failedServerIds.add(server.id)
+        val onExhausted = {
+            _state.update {
+                it.reset(keepServer = true).copy(
+                    error = app.getString(R.string.err_auth_busy),
+                    errorKind = ErrorKind.AUTH,
+                )
+            }
+        }
+        if (failoverAttempts >= MAX_FAILOVER_ATTEMPTS) {
+            onExhausted()
+            return
+        }
+        AppLog.i(TAG, "Server ${server.name} keeps rejecting login (busy), failing over")
+        _state.update {
+            it.copy(
+                stage = Stage.RECONNECTING,
+                detail = app.getString(R.string.detail_server_busy_switching),
+                error = null,
+                errorKind = ErrorKind.NONE,
+            )
+        }
+        scheduleFailover(preferredCountryCode = server.countryCode, onExhausted = onExhausted)
+    }
+
+    private fun scheduleFailover(
+        preferredCountryCode: String? = null,
+        onExhausted: (() -> Unit)? = null,
+    ) {
+        if (userStopped || failoverAttempts >= MAX_FAILOVER_ATTEMPTS) {
+            onExhausted?.invoke()
+            return
+        }
         failoverAttempts++
         connectJob?.cancel()
         connectJob = scope.launch {
-            val next = picker.pickBest(excludeIds = failedServerIds)?.server ?: return@launch
-            if (!userStopped && _state.value.stage == Stage.IDLE) {
+            val next = picker.pickBest(
+                excludeIds = failedServerIds,
+                preferredCountryCode = preferredCountryCode,
+            )?.server
+            if (next == null) {
+                if (!userStopped) onExhausted?.invoke()
+                return@launch
+            }
+            val stage = _state.value.stage
+            if (!userStopped && (stage == Stage.IDLE || stage == Stage.RECONNECTING)) {
                 AppLog.i(TAG, "Failing over to ${next.name} (attempt $failoverAttempts)")
                 doConnect(next, isAutoRetry = true)
             }
@@ -575,9 +665,19 @@ class VpnController(
         const val TAG = "VpnController"
         const val NETWORK_SETTLE_MS = 2_500L
         const val MAX_AUTO_RETRIES = 1
-        const val MAX_FAILOVER_ATTEMPTS = 1
+        const val MAX_FAILOVER_ATTEMPTS = 3
+        const val MAX_SAME_SERVER_AUTH_RETRIES = 2
+        const val AUTH_RETRY_DELAY_MS = 2_500L
         const val STABLE_SESSION_MS = 120_000L
         const val HISTORY_LEN = 60
+
+        /**
+         * Initial AUTH_FAILED from a synced public VPNGate relay almost always means the relay is
+         * temporarily full or its DHCP pool timed out, not that the shared vpn/vpn login is wrong.
+         */
+        fun isTransientAuthFailure(server: Server?, wasConnected: Boolean, kind: ErrorKind): Boolean =
+            kind == ErrorKind.AUTH && !wasConnected && server != null &&
+                !server.imported && server.isPublicFree
 
         fun resolveCredentials(server: Server, config: String): Pair<String, String> {
             if (server.vpnType != VpnType.OPENVPN || !ConfigTools.requiresAuthUserPass(config)) return "" to ""
