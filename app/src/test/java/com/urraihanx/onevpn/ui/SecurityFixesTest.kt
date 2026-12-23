@@ -286,4 +286,12 @@ class SecurityFixesTest {
 
         assertFalse(japanExitVultrDns.copy(externalDns = emptyList()).resolversSafeForTunnel(cloudflare))
     }
+
+    @Test
+    fun appLogRedactsOpenVpnManagementAuthCommands() {
+        val u = AppLog.redact("""MANAGEMENT: CMD 'username "Auth" alice@corp.example'""")
+        val p = AppLog.redact("""MANAGEMENT: CMD 'password "Auth" S3cr3tPass!'""")
+        assertFalse("Management username leaked: $u", u.contains("alice@corp.example"))
+        assertFalse("Management password leaked: $p", p.contains("S3cr3tPass!"))
+    }
 }

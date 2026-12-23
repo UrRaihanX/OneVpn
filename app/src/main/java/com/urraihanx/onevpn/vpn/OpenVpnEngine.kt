@@ -112,10 +112,16 @@ class OpenVpnEngine(context: Context) :
         }
 
         // Custom DNS: the engine replaces whatever the server pushes with these resolvers.
+        // Also clear ics-openvpn's default "blinkt.de" search domain so single-label lookups
+        // never append .blinkt.de.
+        if (profile.mSearchDomain.equals("blinkt.de", ignoreCase = true)) {
+            profile.mSearchDomain = ""
+        }
         if (options.dns.isNotEmpty()) {
             profile.mOverrideDNS = true
             profile.mDNS1 = options.dns[0]
             profile.mDNS2 = options.dns.getOrElse(1) { "" }
+            profile.mSearchDomain = ""
         }
 
         // LAN bypass, IPv6 handling, MTU and kill switch persistence map to profile fields.

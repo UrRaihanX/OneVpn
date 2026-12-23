@@ -18,6 +18,7 @@ object AppLog {
     private val lock = Any()
     private val lines = ArrayDeque<String>()
     private val time = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+    private val mgmtAuthCmd = Regex("""(?i)(MANAGEMENT:\s*CMD\s*'(?:username|password))\b[^'\r\n]*'?""")
     private val secret = Regex("""(?i)\b(privatekey|presharedkey|password|passwd|pass|username|user|auth-user-pass|auth-token|secret|token|proxy_pass|authorization)\b(\s*[=:]\s*|\s+)\S+""")
     private val bearerAuth = Regex("""(?i)\b(bearer)\s+\S+""")
     private val pemPrivateKey = Regex("""(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)""")
@@ -66,7 +67,8 @@ object AppLog {
 
     internal fun redact(message: String): String {
         val noPem = pemPrivateKey.replace(message, "[REDACTED PRIVATE KEY]")
-        val noBearer = bearerAuth.replace(noPem) { m -> "${m.groupValues[1]} ***" }
+        val noMgmt = mgmtAuthCmd.replace(noPem) { m -> "${m.groupValues[1]} ***'" }
+        val noBearer = bearerAuth.replace(noMgmt) { m -> "${m.groupValues[1]} ***" }
         return secret.replace(noBearer) { m -> "${m.groupValues[1]}=***" }
     }
 
