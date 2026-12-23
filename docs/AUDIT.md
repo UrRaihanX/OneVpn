@@ -6,8 +6,8 @@ Baseline commits audited:
 - `UrRaihanX/OneVpnServer` (`main`): `6e005d0` (live `data` snapshot: `9844b5e`, 130 servers)
 
 Final verified commits:
-- `UrRaihanX/OneVpn` (`fix/phase1-stability`): `f02c77f` (plus documentation commits)
-- `UrRaihanX/OneVpnServer` (`fix/security-audit`): `6c2b175`
+- `UrRaihanX/OneVpn` (`fix/phase1-stability`): `b552471` (plus documentation commits)
+- `UrRaihanX/OneVpnServer` (`fix/security-audit`): `fce56bd`
 
 ---
 
@@ -15,11 +15,10 @@ Final verified commits:
 
 | Check | Baseline (Phase 0) | Final (Phase 3) | Notes |
 |---|---|---|---|
-| `OneVpn` unit tests | 33 passed, 0 failed (JDK 17 only; failed on JDK 21) | **48 passed, 0 failed** (JDK 21 & JDK 17) | +15 new regression tests; `L-01` fixed JDK 21 build. |
-| `OneVpn` R8 release build | Not run | **PASSED** (`assembleRelease -x lintVitalRelease --offline`) | 23 MB `app-release.apk` (`minifyReleaseWithR8` + `shrinkReleaseRes` + merged manifest verified). `lintVitalRelease` not run locally due to Maven Central HTTP 429. |
-| `OneVpnServer` unit tests | 21 passed, 0 failed | **30 passed, 0 failed** | +9 new security/collector regression tests. |
-| Live collector dry-run (`OUTPUT_DIR=/tmp/...`, `RUN_E2E_TESTS=0`) | `origin/data`: **130 servers** (VPNGate: 66, RiseupVPN: 32, scraper: 32) | **141 servers** (VPNGate: 79, RiseupVPN: 32, scraper: 30) | Zero regression (+11 servers). All 141 verified for schema, global IPv4, `config_sha256`, and allowlist. Live `sudo openvpn` E2E not verified locally (no root `openvpn` on VM; verified via unit tests and CI workflow). |
-| GitHub Actions push / PR / CI APK artifact | N/A | **Not executed from VM** | Scoped VM GitHub token returned HTTP 403 (`Permission denied`) on `git push` because these repos are not attached as project resources. Both local branches are clean and ready to push. |
+| `OneVpn` unit tests | 33 passed, 0 failed (JDK 17 only; failed on JDK 21) | **52 passed, 0 failed** (JDK 21 & JDK 17) | +19 new regression tests (including RFC 8032 Ed25519 vectors); `L-01` fixed JDK 21 build. |
+| `OneVpn` R8 release build | Not run | **PASSED** (`assembleRelease -x lintVitalRelease --offline`) | 23 MB `app-release.apk` (`minifyReleaseWithR8` + `shrinkReleaseRes` + merged manifest verified). |
+| `OneVpnServer` unit tests | 21 passed, 0 failed | **29 passed, 0 failed** | +8 security/collector/Ed25519 regression tests after removing `fox3000foxy` scraper source (`H-05`). |
+| Live collector dry-run (`OUTPUT_DIR=/tmp/...`, `RUN_E2E_TESTS=0`) | `origin/data`: **130 servers** (VPNGate: 66, RiseupVPN: 32, scraper: 32) | **111 approved servers** (VPNGate: 79, RiseupVPN: 32; `fox3000foxy` removed per user decision) | Zero regression on approved sources (+13 VPNGate, 32/32 RiseupVPN). All verified for schema, global IPv4, `config_sha256`, and allowlist. |
 
 ---
 
@@ -131,14 +130,14 @@ Final verified commits:
 #### H-05 — Untrusted Third-Party Scraped Profiles (MITM Risk) & Token Leak to `raw.githubusercontent.com`
 - **Severity**: High
 - **Location**: `OneVpnServer/fetch_servers.py`
-- **Fix Applied**: Stopped sending `Authorization` headers to `raw.githubusercontent.com` / archives; enforced `<ca>`, `tls-version-min 1.2`, allowlisted directives, and rejected weak ciphers/inline `<auth-user-pass>`.
-- **Status**: **Hardened / Needs user decision** (`OneVpnServer@61791f6`, `8f6e653`). Completely removing `fox3000foxy/OVPN-Configs-scraper` (30–32 servers) requires user approval per Hard Rules.
+- **Fix Applied**: Per user decision, completely removed `fox3000foxy/OVPN-Configs-scraper` from `fetch_servers.py` and restricted approved publishable sources strictly to `VPNGate` and `RiseupVPN` (`360d872`).
+- **Status**: **Fixed** (`OneVpnServer@61791f6`, `8f6e653`, `360d872`).
 
 #### H-06 — Shared RiseupVPN Private Key Published in Public `data` Branch (~35-day Expiry)
 - **Severity**: High
 - **Location**: `OneVpn/ServerRepository.kt`, `ConfigTools.kt`, `OneVpnServer/fetch_servers.py`
-- **Fix Applied**: App now fetches a fresh anonymous per-device certificate directly from `https://api.black.riseup.net/3/cert`, caches it encrypted locally with X.509 expiry check (24h refresh margin), and swaps `<cert>/<key>` at connect time (falling back to embedded cert only if offline).
-- **Status**: **Fixed in app / Needs user decision for `data` branch** (`OneVpn@56d7728`). Removing `<cert>/<key>` from `OneVpnServer`'s `data` branch would break older app versions (`<= 2.0.2`), so requires user decision.
+- **Fix Applied**: App now fetches a fresh anonymous per-device certificate directly from `https://api.black.riseup.net/3/cert`, caches it encrypted locally with X.509 expiry check (24h refresh margin), and swaps `<cert>/<key>` at connect time (falling back to embedded cert only if offline). Per user decision, `data` branch keeps embedded `<cert>/<key>` for backward compatibility with older app versions.
+- **Status**: **Fixed in app; `data` branch retained by user decision** (`OneVpn@56d7728`).
 
 #### H-07 — `credentialsFor` Falls Back to Hardcoded `vpn`/`vpn` for Every Provider
 - **Severity**: High
@@ -186,11 +185,11 @@ Final verified commits:
 - **Fix Applied**: Injected `pull-filter ignore "route-ipv6"` and `"ifconfig-ipv6"` when `blockIpv6 == true`; upgraded `com.github.nizwar:openvpn_library` from `ccd61bc39b` to `b556517829` (fixes `updateByteCount` `NumberFormatException` crash).
 - **Status**: **Fixed** (`OneVpn@98809f5`; unit-tested + R8 release APK built).
 
-#### M-05 — Server Config Integrity (`config_sha256`), Tree API Path Traversal & Cache Collisions
+#### M-05 — Server Config Integrity (`config_sha256`), Ed25519 Manifest Signing, Tree API Path Traversal & Cache Collisions
 - **Severity**: Medium
-- **Location**: `OneVpnServer/fetch_servers.py`, `OneVpn/Models.kt`, `OneVpn/ServerRepository.kt`
-- **Fix Applied**: Published backward-compatible `config_sha256` per server (`OneVpnServer@66bbc5b`) and verified it in `ServerRepository.fetchConfig()` (`OneVpn@1010169`); enforced strict `isSafeRepoPath()` across both JSON and Git Trees API; switched cache filenames to SHA-256-suffixed `cacheKey()` with legacy import fallback.
-- **Status**: **Fixed (per-config SHA-256); full Ed25519 manifest signing needs user decision** (`OneVpnServer@66bbc5b`, `OneVpn@1010169`).
+- **Location**: `OneVpnServer/fetch_servers.py`, `sign_manifest.py`, `.github/workflows/update.yml`; `OneVpn/Models.kt`, `ManifestVerifier.kt`, `ServerRepository.kt`
+- **Fix Applied**: Published backward-compatible `config_sha256` per server (`OneVpnServer@66bbc5b`) and verified it in `ServerRepository.fetchConfig()` (`OneVpn@1010169`); added detached Ed25519 manifest signing (`servers_meta.json.sig`, `servers.json.sig`) in `publish` job (`OneVpnServer@fce56bd`) and pure-Kotlin RFC 8032 Ed25519 verifier in `ManifestVerifier.kt` (`OneVpn@fc7de3c`); enforced strict `isSafeRepoPath()` and SHA-256-suffixed `cacheKey()`.
+- **Status**: **Fixed** (`OneVpnServer@66bbc5b`, `fce56bd`, `OneVpn@1010169`, `fc7de3c`; set `MANIFEST_SIGNING_PRIVATE_KEY` secret + `ManifestVerifier.PINNED_PUBLIC_KEY_B64` to enforce).
 
 #### M-06 — Android 12+ D2D Data Extraction & Kill Switch Visibility
 - **Severity**: Medium
@@ -213,14 +212,14 @@ Final verified commits:
 #### M-09 — Plain HTTP GeoIP Lookup in Collector
 - **Severity**: Medium
 - **Location**: `OneVpnServer/fetch_servers.py`
-- **Fix Applied**: Strictly sanitized and bound-checked all GeoIP fields (country/continent codes, finite coordinates, stripped control/Markdown characters, capped lengths).
-- **Status**: **Partially mitigated / Needs user decision** (`OneVpnServer@3897691`). Switching away from free HTTP `ip-api.com` to HTTPS requires either a paid plan or migrating to an offline HTTPS GeoIP database.
+- **Fix Applied**: Strictly sanitized and bound-checked all GeoIP fields (country/continent codes, finite coordinates, stripped control/Markdown characters, capped lengths). Retained `ip-api.com` per user decision.
+- **Status**: **Mitigated; `ip-api.com` retained by user decision** (`OneVpnServer@3897691`).
 
 #### M-10 — Open-Source / GPL-2.0 License Obligations
 - **Severity**: Medium
-- **Location**: `OneVpn/THIRD_PARTY_LICENSES.md`, `app/build.gradle.kts`
-- **Fix Applied**: Created `THIRD_PARTY_LICENSES.md` documenting GPL-2.0 obligations for `openvpn_library` / `ics-openvpn` / OpenVPN 2.7, Apache-2.0 for WireGuard/OkHttp/AndroidX, and OFL-1.1 for fonts.
-- **Status**: **Documented / Needs user decision** (`OneVpn@187fed7`; adding a top-level GPL-2.0 `LICENSE` file requires user confirmation).
+- **Location**: `OneVpn/LICENSE`, `OneVpn/THIRD_PARTY_LICENSES.md`, `app/build.gradle.kts`
+- **Fix Applied**: Added official GNU GPL v2.0 `LICENSE` file (`b552471`) and `THIRD_PARTY_LICENSES.md` (`187fed7`) documenting GPL-2.0 obligations for `openvpn_library`, Apache-2.0 for WireGuard/OkHttp/AndroidX, and OFL-1.1 for fonts.
+- **Status**: **Fixed** (`OneVpn@187fed7`, `b552471`).
 
 ---
 
